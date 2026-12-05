@@ -1,0 +1,291 @@
+{
+ "last_date": "2026-12-05",
+ "left": 511,
+ "month": "2026-12",
+ "uds_3days": "AE2AFgbf06ZzDvczg9XBG5Z3qflXQUzIJfqOS-K3wxikKFNivscgyoFcYXuzQ6yepgKeoEMOfu1MDVu9NrGhJyLE9wxsECZQZa5lKOkZEO1JobdXgSAxc45P2LEP5Gj5A-reiZJakKkv-EWMLODo5z8mDDIx1fNGTcTTdKVslwaMp_Gcj3rYCqZzEF5BsNKRgtXLth5k_J9Smg7nlVAqIykSUKk2qpZVEF2m6BYI1eiHpqBoctUVm6xze-NgQEvNa6OF8VR56-3FyAY4lAKjo5CVWQ4V4T4qE0OIRAys1bdDi4hCvC0nEQfVLtbIIFADLsPh7WLshcMNLTHiBQmdOePIwXyzONKw30FrdTdY6NdUVcUn8h4O2Xf2_eTEco7kgSwOEpBDDPSmRedOddRcPdCKS3DpFCZLjQ",
+ "uds_name": "Letzte 3 Tage",
+ "used_month": 80,
+ "used_today": 16,
+ "yield": {
+  "Google Jobs Stuttgart: Auftragsabwicklung Photovoltaik": {
+   "full": 4,
+   "kept": 1,
+   "last": "2026-12-05",
+   "new": 0,
+   "raw": 4,
+   "runs": 6
+  },
+  "Google Jobs Stuttgart: Einkäufer Photovoltaik": {
+   "full": 5,
+   "kept": 2,
+   "last": "2026-12-04",
+   "new": 1,
+   "raw": 7,
+   "runs": 5
+  },
+  "Google Jobs Stuttgart: Koordinator Netzanschluss": {
+   "full": 3,
+   "kept": 6,
+   "last": "2026-12-04",
+   "new": 1,
+   "raw": 7,
+   "runs": 5
+  },
+  "Google Jobs Stuttgart: Projektassistenz Erneuerbare Energien": {
+   "full": 4,
+   "kept": 9,
+   "last": "2026-12-04",
+   "new": 0,
+   "raw": 9,
+   "runs": 5
+  },
+  "Google Jobs Stuttgart: Projektkoordinator Photovoltaik": {
+   "full": 6,
+   "kept": 10,
+   "last": "2026-12-05",
+   "new": 0,
+   "raw": 16,
+   "runs": 6
+  },
+  "Google Jobs Stuttgart: Projektmanager Batteriespeicher": {
+   "full": 6,
+   "kept": 12,
+   "last": "2026-12-05",
+   "new": 3,
+   "raw": 21,
+   "runs": 6
+  },
+  "Google Jobs Stuttgart: Projektmanager Energie": {
+   "full": 5,
+   "kept": 28,
+   "last": "2026-12-04",
+   "new": 8,
+   "raw": 50,
+   "runs": 5
+  },
+  "Google Jobs Stuttgart: Projektmanager Energiedienstleistungen": {
+   "full": 5,
+   "kept": 34,
+   "last": "2026-12-05",
+   "new": 9,
+   "raw": 50,
+   "runs": 5
+  },
+  "Google Jobs Stuttgart: Projektmanager Erneuerbare Energien": {
+   "full": 6,
+   "kept": 42,
+   "last": "2026-12-05",
+   "new": 6,
+   "raw": 60,
+   "runs": 6
+  },
+  "Google Jobs Stuttgart: Projektmanager Photovoltaik": {
+   "full": 6,
+   "kept": 45,
+   "last": "2026-12-05",
+   "new": 10,
+   "raw": 60,
+   "runs": 6
+  },
+  "Google Jobs Stuttgart: Sachbearbeiter Netzanschluss": {
+   "full": 5,
+   "kept": 4,
+   "last": "2026-12-04",
+   "new": 1,
+   "raw": 12,
+   "runs": 5
+  },
+  "Google Jobs: Auftragsabwicklung Photovoltaik": {
+   "full": 2,
+   "kept": 9,
+   "last": "2026-12-04",
+   "new": 1,
+   "raw": 20,
+   "runs": 4
+  },
+  "Google Jobs: Auftragsmanagement Erneuerbare Energien": {
+   "full": 4,
+   "kept": 29,
+   "last": "2026-12-03",
+   "new": 8,
+   "raw": 40,
+   "runs": 4
+  },
+  "Google Jobs: Commercial Asset Manager Photovoltaik": {
+   "full": 5,
+   "kept": 28,
+   "last": "2026-12-05",
+   "new": 4,
+   "raw": 44,
+   "runs": 5
+  },
+  "Google Jobs: Einkäufer Photovoltaik": {
+   "full": 4,
+   "kept": 26,
+   "last": "2026-12-05",
+   "new": 8,
+   "raw": 40,
+   "runs": 4
+  },
+  "Google Jobs: Koordinator Netzanschluss": {
+   "full": 3,
+   "kept": 6,
+   "last": "2026-12-05",
+   "new": 1,
+   "raw": 16,
+   "runs": 5
+  },
+  "Google Jobs: Netzanmeldung Photovoltaik": {
+   "full": 4,
+   "kept": 19,
+   "last": "2026-12-03",
+   "new": 10,
+   "raw": 40,
+   "runs": 4
+  },
+  "Google Jobs: Procurement Manager Battery Storage": {
+   "full": 0,
+   "kept": 0,
+   "last": "2026-12-03",
+   "new": 0,
+   "raw": 0,
+   "runs": 4
+  },
+  "Google Jobs: Project Manager Battery Storage": {
+   "full": 0,
+   "kept": 0,
+   "last": "2026-12-05",
+   "new": 0,
+   "raw": 0,
+   "runs": 4
+  },
+  "Google Jobs: Project Manager Solar": {
+   "full": 4,
+   "kept": 18,
+   "last": "2026-12-05",
+   "new": 9,
+   "raw": 40,
+   "runs": 4
+  },
+  "Google Jobs: Project Support Erneuerbare Energien": {
+   "full": 4,
+   "kept": 21,
+   "last": "2026-12-03",
+   "new": 9,
+   "raw": 40,
+   "runs": 4
+  },
+  "Google Jobs: Projektassistenz Erneuerbare Energien": {
+   "full": 4,
+   "kept": 33,
+   "last": "2026-12-04",
+   "new": 6,
+   "raw": 40,
+   "runs": 4
+  },
+  "Google Jobs: Projektentwickler Batteriespeicher": {
+   "full": 4,
+   "kept": 20,
+   "last": "2026-12-05",
+   "new": 7,
+   "raw": 40,
+   "runs": 4
+  },
+  "Google Jobs: Projektentwickler Photovoltaik": {
+   "full": 4,
+   "kept": 29,
+   "last": "2026-12-05",
+   "new": 7,
+   "raw": 40,
+   "runs": 4
+  },
+  "Google Jobs: Projektkaufmann Energie": {
+   "full": 4,
+   "kept": 11,
+   "last": "2026-12-05",
+   "new": 5,
+   "raw": 24,
+   "runs": 5
+  },
+  "Google Jobs: Projektkoordinator Batteriespeicher": {
+   "full": 3,
+   "kept": 13,
+   "last": "2026-12-04",
+   "new": 5,
+   "raw": 28,
+   "runs": 4
+  },
+  "Google Jobs: Projektkoordinator Photovoltaik": {
+   "full": 4,
+   "kept": 36,
+   "last": "2026-12-04",
+   "new": 8,
+   "raw": 40,
+   "runs": 4
+  },
+  "Google Jobs: Projektmanager Batteriespeicher": {
+   "full": 4,
+   "kept": 32,
+   "last": "2026-12-04",
+   "new": 10,
+   "raw": 40,
+   "runs": 4
+  },
+  "Google Jobs: Projektmanager Energiedienstleistungen": {
+   "full": 4,
+   "kept": 28,
+   "last": "2026-12-04",
+   "new": 15,
+   "raw": 40,
+   "runs": 4
+  },
+  "Google Jobs: Projektmanager Erneuerbare Energien": {
+   "full": 4,
+   "kept": 30,
+   "last": "2026-12-04",
+   "new": 12,
+   "raw": 40,
+   "runs": 4
+  },
+  "Google Jobs: Projektmanager Photovoltaik": {
+   "full": 4,
+   "kept": 28,
+   "last": "2026-12-04",
+   "new": 10,
+   "raw": 40,
+   "runs": 4
+  },
+  "Google Jobs: Sachbearbeiter Einspeisung": {
+   "full": 4,
+   "kept": 27,
+   "last": "2026-12-04",
+   "new": 12,
+   "raw": 40,
+   "runs": 4
+  },
+  "Google Jobs: Sachbearbeiter Netzanschluss": {
+   "full": 4,
+   "kept": 19,
+   "last": "2026-12-04",
+   "new": 2,
+   "raw": 40,
+   "runs": 4
+  },
+  "Google Jobs: Vertragsmanager Energie": {
+   "full": 4,
+   "kept": 25,
+   "last": "2026-12-05",
+   "new": 10,
+   "raw": 40,
+   "runs": 5
+  },
+  "Google Jobs: kaufmännischer Projektmanager Energie": {
+   "full": 4,
+   "kept": 16,
+   "last": "2026-12-05",
+   "new": 5,
+   "raw": 40,
+   "runs": 4
+  }
+ }
+}
