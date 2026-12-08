@@ -13,7 +13,8 @@ Quellen:
   * Google for Jobs über SerpApi
 Die Quellen laufen nebeneinander (Threads); fällt eine aus, läuft der Rest weiter.
 
-Ergebnis: data/today.json (+ seen.json, details.json, run-log.json, history.json, dropped.json, disputed.json).
+Ergebnis: data/today.json (+ seen.json, details.json, run-log.json, history.json, dropped.json, disputed.json) und
+data/texts.json — die ganzen Stellentexte für die Tabelle (today.json hält sie auf max_description_chars gekürzt).
 tools/tokens.py und tools/mailmatch.py lädt die Morgenaufgabe direkt aus dem Repository.
 Keine Zugangsdaten, keine personenbezogenen Daten.
 """
@@ -199,9 +200,119 @@ def strip_html(s):
     return s.strip()
 
 
+class Cut(str):
+    """Für today.json gekürzter Stellentext; .full ist der ganze Text (für texts.json und den details-Cache)."""
+    full = ""
+
+
 def cut(s, n=MAX_DESC):
     s = s or ""
-    return s if len(s) <= n else s[: n - 1] + "…"
+    if len(s) <= n:
+        return s
+    if n != MAX_DESC:
+        return s[: n - 1] + "…"
+    c = Cut(s[: n - 1] + "…")
+    c.full = str(s)
+    return c
+
+
+def full_text(s):
+    """Der ganze Text zu einem Wert aus cut()."""
+    return getattr(s, "full", "") or str(s or "")
+
+
+def cut_old(s):
+    """Text, den ein Lauf bis 08.12.2026 gekürzt in den Cache schrieb — der ganze Text ist nicht bekannt."""
+    return isinstance(s, str) and not isinstance(s, Cut) and len(s) == MAX_DESC and s.endswith("…")
+
+
+CACHE_FULL = ("pg:", "sm:", "xing:")  # diese Cache-Einträge halten und liefern schon immer den ganzen Text
+
+
+def cache_wrap(cache):
+    """details.json hält ganze Texte. Jobbörse, Workday, JOIN und LinkedIn reichen den Cache-Wert direkt in today.json
+    weiter und erwarten ihn gekürzt: beim Laden kürzen (der ganze Text bleibt am Wert), cache_unwrap schreibt ihn zurück."""
+    for k, v in cache.items():
+        if not isinstance(v, dict) or k.startswith(CACHE_FULL):
+            continue
+        for f in ("description", "text"):
+            if isinstance(v.get(f), str) and len(v[f]) > MAX_DESC:
+                v[f] = cut(v[f])
+    return cache
+
+
+def cache_unwrap(cache):
+    for v in cache.values():
+        if isinstance(v, dict):
+            for f in ("description", "text"):
+                if isinstance(v.get(f), Cut):
+                    v[f] = v[f].full
+    return cache
+
+
+UNSURE = set()  # ids von Stellen, deren Text vielleicht nicht die ganze Anzeige ist (Seite ohne <main>, RSS, eigene JSON-Liste)
+MIN_FULL = int(CFG.get("min_full_text_chars", 400))  # kürzere Texte sind keine ganze Anzeige (Verweis auf eine andere Seite)
+
+
+def text_items(prefer, watch, boards, cache):
+    """Ganze Stellentexte für die Tabelle (texts.json; today.json bleibt gekürzt, damit die Morgenaufgabe wenig liest).
+    Je Stelle von heute mit Text und je Cache-Eintrag ein Eintrag: keys = woran die Tabelle die Stelle erkennt (refnr,
+    Adressen, "li:<Nummer>", "xing:<Nummer>", "join:<Nummer>"); state full — text ist die ganze Anzeige; cut — nur ein
+    gekürzter Text bekannt (ohne text); unsure — Text da, aber vielleicht nicht die ganze Anzeige (ohne text)."""
+    items, n = [], {"full": 0, "cut": 0, "unsure": 0}
+
+    def put(keys, d, src, unsure=False):
+        keys = [k for k in dict.fromkeys(str(k) for k in keys if k)]
+        if not keys or not d:
+            return
+        full = full_text(d)
+        state = "cut" if cut_old(d) else ("unsure" if (unsure or len(full) < MIN_FULL) else "full")
+        it = {"keys": keys, "source": src, "state": state}
+        if state == "full":
+            it["text"] = full
+        n[state] += 1
+        items.append(it)
+
+    def typed(url):
+        u = url or ""
+        out = []
+        j = li_id(u) if "linkedin." in u else None
+        if j:
+            out.append(f"li:{j}")
+        m = re.search(r"xing\.com/jobs/[^?#]*?-(\d+)(?:[/?#]|$)", u)
+        if m:
+            out.append(f"xing:{m.group(1)}")
+        m = re.search(r"join\.com/companies/[^/?#]+/(\d+)", u)
+        if m:
+            out.append(f"join:{m.group(1)}")
+        return out
+
+    def rec_keys(r):
+        urls = [r.get("url"), r.get("external_url"), r.get("share_link")] + [a.get("link") for a in r.get("apply_links") or [] if isinstance(a, dict)]
+        ks = [r.get("refnr")] + urls
+        for u in urls:
+            ks += typed(u)
+        return ks
+
+    for r in prefer:
+        put(rec_keys(r), r.get("description"), "Jobbörse")
+    for v in watch.values():
+        for j in v.get("jobs") or []:
+            put(rec_keys(j), j.get("description"), j.get("source") or "Jobbörse", j.get("id") in UNSURE)
+    for b in boards:
+        put(rec_keys(b), b.get("description"), b.get("source") or "", b.get("id") in UNSURE)
+    for k, v in cache.items():
+        if not isinstance(v, dict):
+            continue
+        pre, _, rest = k.partition(":")
+        if not rest:
+            keys = [k]
+        elif pre in ("li", "xing", "join"):
+            keys = [k]
+        else:
+            keys = [rest]
+        put(keys, v.get("description") or v.get("text"), "cache", v.get("text_from") in ("body", "none"))
+    return items, n
 
 
 def senior_optional(t):
@@ -509,11 +620,13 @@ def scan_jobboerse(details_cache):
     fetched = 0
     for rec in sorted(tiers["prefer"], key=lambda r: (r.get("km") is None, r.get("km") or 0, r.get("published") or "")):
         c = details_cache.get(rec["refnr"])
-        if c is None and fetched < max_details:
-            c = aa_details(rec["refnr"])
+        # fehlt oder nur gekürzt gespeichert (Läufe bis 08.12.2026): lesen; misslingt das, gilt der gekürzte weiter
+        if (c is None or cut_old(c.get("description"))) and fetched < max_details:
+            new = aa_details(rec["refnr"])
             fetched += 1
             time.sleep(0.5)
-            if c:
+            if new:
+                c = new
                 c["cached_at"] = TODAY
                 details_cache[rec["refnr"]] = c
         if c:
@@ -555,10 +668,11 @@ def scan_employers(days, details_cache):
                 rec["title_tier"] = title_tier(rec["title"])
                 if rec["title_tier"] == "prefer":
                     c = details_cache.get(rec["refnr"])
-                    if c is None:
-                        c = aa_details(rec["refnr"])
+                    if c is None or cut_old(c.get("description")):
+                        new = aa_details(rec["refnr"])
                         time.sleep(0.5)
-                        if c:
+                        if new:
+                            c = new
                             c["cached_at"] = TODAY
                             details_cache[rec["refnr"]] = c
                     if c:
@@ -875,7 +989,8 @@ def scan_workday(e, details_cache):
             if rec["title_tier"] == "prefer":
                 ck = f"wd:{rec['url']}"
                 c = details_cache.get(ck)
-                if c:
+                old = c if (c and cut_old(c.get("description"))) else None  # gekürzt gespeichert: neu lesen
+                if c and not old:
                     st["details_cached"] += 1
                 else:
                     det = wd_call(f"https://{host}/wday/cxs/{tenant}/{site}{path}")
@@ -885,6 +1000,8 @@ def scan_workday(e, details_cache):
                              "published": info.get("startDate"), "cached_at": TODAY}
                         details_cache[ck] = c
                         st["details_read"] += 1
+                    elif old:
+                        st["details_cached"] += 1  # nicht lesbar: der gekürzte Text gilt weiter
                     elif WD["status"] in ("blocked", "429") and not WD["patient"]:
                         return None  # Beschreibung abgewiesen: Firma im zweiten Durchgang noch einmal
                     elif WD["status"] != "gone":
@@ -998,7 +1115,7 @@ def scan_join(e, details_cache):
                                  "per": it.get("salaryFrequency")}
         if rec["title_tier"] == "prefer":
             c = details_cache.get(f"join:{jid}")
-            if c is None:
+            if c is None or cut_old(c.get("description")):  # fehlt oder nur gekürzt gespeichert
                 job = (join_page(rec["url"]) or {}).get("job") or {}
                 if job:
                     c = {"description": cut(strip_html(job.get("description") or "")),
@@ -1337,6 +1454,8 @@ def scan_page(e, details_cache):
         text = det.get("description") or ""
         if rec["title_tier"] == "prefer" and text:
             rec["description"] = cut(text)
+        if det.get("text_from") in ("none", "body"):
+            UNSURE.add(rec["id"])
         if e.get("pv_only"):
             rec["_text"] = text if det.get("text_from") not in ("none", "body") else ""
         jobs.append(rec)
@@ -1399,7 +1518,7 @@ def scan_workable(e):
         if rec["title_tier"] == "prefer":
             det = page_get(f"https://apply.workable.com/api/v2/accounts/{acc}/jobs/{j.get('shortcode')}", quiet=True, as_json=True)
             if isinstance(det, dict):
-                rec["description"] = cut(strip_html(f"{det.get('description') or ''} {det.get('requirements') or ''}"))
+                rec["description"] = cut(strip_html(f"{det.get('description') or ''} {det.get('requirements') or ''} {det.get('benefits') or ''}"))
             time.sleep(1.0)
         jobs.append(rec)
     return jobs
@@ -1456,6 +1575,7 @@ def scan_rss(e):
                "title_tier": title_tier(title), "found_by": [f"Компании под наблюдением: {e['name']}"]}
         if rec["title_tier"] == "prefer" and len(text) > 200:
             rec["description"] = cut(text)
+        UNSURE.add(rec["id"])  # RSS gibt oft nur den Anfang der Anzeige
         if e.get("pv_only"):
             rec["_text"] = text
         jobs.append(rec)
@@ -1499,6 +1619,7 @@ def scan_jsonlist(e):
                "title_tier": title_tier(title), "found_by": [f"Компании под наблюдением: {e['name']}"]}
         if rec["title_tier"] == "prefer" and text:
             rec["description"] = cut(text)
+        UNSURE.add(rec["id"])  # eigene JSON-Liste: welche Felder die ganze Anzeige tragen, ist je Firma verschieden
         if e.get("pv_only"):
             rec["_text"] = text
         jobs.append(rec)
@@ -1702,14 +1823,38 @@ def li_fill_texts(recs, details_cache, det, pace=(1.5, 3.5)):
     abgewiesene Seite bleibt offen, nach vier Abweisungen in Folge endet die Runde. Rückgabe: Stellen, deren Text noch
     fehlt — li_retry versucht sie später noch einmal."""
     todo = [r for r in recs if r.get("source") == "LinkedIn" and not r.get("description") and not r.get("_drop")]
-    todo.sort(key=lambda r: r.get("title_tier") != "prefer")
+
+    def old_hit(r):
+        """Cache-Eintrag mit gekürzt gespeichertem Text (Läufe bis 08.12.2026) — sonst None."""
+        j = li_id(r.get("url"))
+        h = details_cache.get(f"li:{j}") if (details_cache is not None and j) else None
+        return h if (h is not None and cut_old(h.get("text"))) else None
+
+    # gekürzt gespeicherte Texte zuletzt: erst die neuen Stellen, dann — soweit das Kontingent reicht — die alten neu lesen
+    todo.sort(key=lambda r: (old_hit(r) is not None, r.get("title_tier") != "prefer"))
     li_max = int((CFG.get("jobspy") or {}).get("linkedin_details_max", 150))
     pending, in_row = [], 0
     for rec in todo:
         jid = li_id(rec.get("url"))
         ck = f"li:{jid}" if jid else None
         hit = details_cache.get(ck) if (details_cache is not None and ck) else None
-        if hit is not None:
+        text = None
+        if hit is not None and cut_old(hit.get("text")) and det["read"] + det["tries_failed"] < li_max and in_row < 4:
+            # nur gekürzt bekannt: Seite noch einmal lesen, damit der ganze Text im Cache steht; misslingt das, gilt der gekürzte
+            text = li_job_text(jid)
+            if text is None:
+                det["tries_failed"] += 1
+                in_row += 1
+                time.sleep(6)
+            else:
+                in_row = 0
+                det["read"] += 1
+                det["reread_full"] = det.get("reread_full", 0) + 1
+                hit = None  # wie frisch gelesen: unten in den Cache
+                time.sleep(random.uniform(*pace))
+        if text is not None:
+            pass
+        elif hit is not None:
             det["cached"] += 1
             text = hit.get("text") or ""
         else:
@@ -2348,6 +2493,9 @@ def scan_serpapi():
         if cache.get("date") == TODAY and isinstance(cache.get("items"), list):
             log(f"SerpApi: heute schon gelaufen ({state.get('used_today')} Suchen) – {len(cache['items'])} Treffer aus dem Tages-Cache")
             st.update({"skipped": "already today", "left": state.get("left"), "results": len(cache["items"]), "from_cache": True})
+            for r in cache["items"]:  # der Tages-Cache hält den ganzen Text: für today.json wieder kürzen
+                if isinstance(r, dict) and r.get("description"):
+                    r["description"] = cut(r["description"])
             return cache["items"]
         log("SerpApi: heute schon gelaufen, aber kein Tages-Cache – Suche wird wiederholt (gleiche Abfragen sind bei SerpApi 1 h lang kostenlos)")
     base = "https://serpapi.com/search.json"
@@ -2522,7 +2670,7 @@ def scan_serpapi():
     state.update({"last_date": TODAY, "used_today": used, "left": (int(left) - used) if left is not None else None,
                   "month": TODAY[:7], "used_month": (state.get("used_month", 0) if state.get("month") == TODAY[:7] else 0) + used})
     save_json("serp-log.json", state)
-    save_json("serp-results.json", {"date": TODAY, "items": list(out.values())})
+    save_json("serp-results.json", {"date": TODAY, "items": [dict(r, description=full_text(r["description"])) if r.get("description") else r for r in out.values()]})
     log(f"SerpApi: {used} Suchen, {len(out)} Treffer, übrig ≈ {state.get('left')}")
     return list(out.values())
 
@@ -2660,7 +2808,7 @@ def health(prefer, boards, minutes):
 
 
 def main():
-    details_cache = load_json("details.json", {})
+    details_cache = cache_wrap(load_json("details.json", {}))
     seen = load_json("seen.json", {"refnr": {}})
 
     def jobboerse():
@@ -2836,9 +2984,13 @@ def main():
         "minutes": round((time.time() - START) / 60, 1),
     }
     out["alerts"] = health(prefer, boards, out["minutes"])
+    texts, STATS["texts"] = text_items(prefer, watch, boards, details_cache)
     save_json("today.json", out)
     save_json("seen.json", seen)
-    save_json("details.json", details_cache)
+    save_json("details.json", cache_unwrap(details_cache))
+    save_json("texts.json", {"generated": out["generated"], "date": TODAY, "max_description_chars": MAX_DESC, "min_full_text_chars": MIN_FULL,
+                             "schema": "ganze Stellentexte für die Tabelle: keys = refnr, Adressen, li:/xing:/join:<Nummer>; state full (text = ganze Anzeige), cut (nur gekürzt bekannt), unsure (Text vielleicht unvollständig)",
+                             "items": texts})
     save_json("run-log.json", {"date": TODAY, "generated": out["generated"], "minutes": out["minutes"], "stats": STATS, "errors": ERRORS, "alerts": out["alerts"],
                                "counts": {"candidates": len(prefer), "other": len(other), "watch": sum(len(v.get("jobs", [])) for v in watch.values()), "boards": len(boards)}})
     log("fertig:", json.dumps({"candidates": len(prefer), "other": len(other), "watch": len(watch), "boards": len(boards), "errors": len(ERRORS)}))
