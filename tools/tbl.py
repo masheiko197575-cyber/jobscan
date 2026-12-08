@@ -243,7 +243,8 @@ def text_keys(D,r):
 def texts(quiet=False):
   """Файл полных текстов для страницы. Правило Андрея (08.12.2026): в карточку идёт только полный текст вакансии;
   есть лишь обрезанный — метка «доступен лишь обрезанный текст вакансии» (cut), текста нет или он может быть неполным —
-  «текст вакансии недоступен» (none). Текст, который в карточке уже есть, страница не трогает."""
+  «текст вакансии недоступен» (none; эту метку страница показывает и сама, когда текста нет). Текст, который в карточке
+  уже полный, страница не трогает."""
   src=arg('--file') or W+'/texts.json';T=load(src)
   if not isinstance(T,dict) or not isinstance(T.get('items'),list):
     if not quiet:print(json.dumps({'texts':None,'note':'нет файла текстов сканера'},ensure_ascii=False))
@@ -283,7 +284,7 @@ def texts(quiet=False):
       items.append({'id':i,'state':'full','text':hit['text'].strip(),'src':hit.get('source') or ''});n['full']+=1
     else:
       st='cut' if st=='cut' else 'none'
-      if i not in new and not every and r.get('textState')==st:continue
+      if i not in new and not every and (r.get('textState') or 'none')==st:continue  # без отметки карточка и так показывает «недоступен»
       items.append({'id':i,'state':st});n[st]+=1
   if not items:
     if not quiet:print(json.dumps({'texts':None,'rows':len(rows)},ensure_ascii=False))
