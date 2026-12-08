@@ -21,10 +21,16 @@ import json,os,re,sys,glob,io,zlib,zipfile,datetime as DT
 #   python3 tbl.py backlog [--clear] — stdin: строки JSON отложенных вакансий → meta/backlog.json
 #   python3 tbl.py wave start <суток> | wave '<JSON волны>' | wave finish — журнал волн meta/runLog.json
 #   python3 tbl.py pack [--at <ISO>] [--out <файл.zip>] — файл состояния для следующего запуска; печатает его путь
+#         и, если сканер дал полные тексты (/tmp/scan/texts.json), путь файла текстов для страницы (texts)
+#   python3 tbl.py texts [--file <texts.json>] [--out <файл.json>] [--all] — только файл текстов: полные тексты вакансий
+#         для новых строк этого запуска и для открытых строк без текста. Страница «Вакансии» сама разносит его по
+#         карточкам (поле postingText и метка textState: full / cut / none) — без токенов. --all — для всех открытых строк
 W=os.environ.get('SCAN_BASE','/tmp/scan')
 FOCUS=('pv','bess','pv+bess')
 LIVE=('to_apply','applying','applied','interview','offer','rejected','rejected_interview','noreply')
 STATE_META=('atsSeen','mail','backlog','runLog')
+OPEN=('new','study','shortlist','to_apply')
+RANK={'full':3,'cut':2,'unsure':1}
 INDEX=('refnr','url','otherUrls','company','title','location','otherLocations','status','skipReason','relocation','publishedAt','appliedAt')
 def now():return DT.datetime.now(DT.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
 def ts(s):
@@ -215,11 +221,82 @@ def wave():
     except Exception:w={'note':a[0]}
     w.setdefault('at',now());d.setdefault('waves',[]).append(w)
   save(W+'/meta/runLog.json',d);print(json.dumps({'waves':len(d.get('waves') or [])},ensure_ascii=False))
+def home():
+  return next((p for p in('/home/claude',os.getcwd()) if os.path.isdir(p) and os.access(p,os.W_OK) and not p.startswith('/tmp')),os.getcwd())
+def typed(u):
+  """Номер вакансии в адресе LinkedIn, XING и JOIN — так сканер подписывает тексты в texts.json."""
+  u=u or '';o=set()
+  if 'linkedin.' in u:
+    m=re.search(r'/jobs/view/(?:[^/?#]*-)?(\d+)',u)
+    if m:o.add('li:'+m.group(1))
+  m=re.search(r'xing\.com/jobs/[^?#]*?-(\d+)(?:[/?#]|$)',u)
+  if m:o.add('xing:'+m.group(1))
+  m=re.search(r'join\.com/companies/[^/?#]+/(\d+)',u)
+  if m:o.add('join:'+m.group(1))
+  return o
+def text_keys(D,r):
+  """По чему строку таблицы находят в текстах сканера: refnr, id, ссылки (как при сверке) и номера LinkedIn/XING/JOIN."""
+  ks=set(row_keys(D,r))
+  for u in [r.get('url')]+[x for x in (r.get('otherUrls') or []) if isinstance(x,str)]:
+    if u:ks|=typed(u);ks.add(u)
+  return ks
+def texts(quiet=False):
+  """Файл полных текстов для страницы. Правило Андрея (08.12.2026): в карточку идёт только полный текст вакансии;
+  есть лишь обрезанный — метка «доступен лишь обрезанный текст вакансии» (cut), текста нет или он может быть неполным —
+  «текст вакансии недоступен» (none). Текст, который в карточке уже есть, страница не трогает."""
+  src=arg('--file') or W+'/texts.json';T=load(src)
+  if not isinstance(T,dict) or not isinstance(T.get('items'),list):
+    if not quiet:print(json.dumps({'texts':None,'note':'нет файла текстов сканера'},ensure_ascii=False))
+    return None
+  D=dedupe();norm=getattr(D,'norm_url',None) if D is not None else None
+  best={}
+  def put(k,it):
+    c=best.get(k)
+    if c is None or RANK.get(it.get('state'),0)>RANK.get(c.get('state'),0):best[k]=it
+  for it in T['items']:
+    if not isinstance(it,dict):continue
+    for k in it.get('keys') or []:
+      if not isinstance(k,str) or not k:continue
+      put(k,it)
+      if k.startswith('http') and norm:
+        try:put(norm(k),it)
+        except Exception:pass
+  new={}
+  for p in sorted(glob.glob(W+'/out/*.json')):
+    r=load(p)
+    if isinstance(r,dict) and r.get('id'):new[str(r['id'])]=r
+  rows=dict(new);every='--all' in sys.argv
+  for p in sorted(glob.glob(W+'/db/*.json')):
+    r=load(p)
+    if not isinstance(r,dict) or not r.get('id') or str(r['id']) in rows:continue
+    if (r.get('status') or 'new') not in OPEN or r.get('pending') is True:continue
+    if not every and (r.get('textLen') or r.get('textState')=='full'):continue
+    rows[str(r['id'])]=r
+  items=[];n={'full':0,'cut':0,'none':0}
+  for i,r in rows.items():
+    hit=None
+    for k in text_keys(D,r):
+      c=best.get(k)
+      if c is not None and (hit is None or RANK.get(c.get('state'),0)>RANK.get(hit.get('state'),0)):hit=c
+    st=(hit or {}).get('state')
+    if st=='full' and isinstance(hit.get('text'),str) and hit['text'].strip():
+      items.append({'id':i,'state':'full','text':hit['text'].strip(),'src':hit.get('source') or ''});n['full']+=1
+    else:
+      st='cut' if st=='cut' else 'none'
+      if i not in new and not every and r.get('textState')==st:continue
+      items.append({'id':i,'state':st});n[st]+=1
+  if not items:
+    if not quiet:print(json.dumps({'texts':None,'rows':len(rows)},ensure_ascii=False))
+    return None
+  out=arg('--out') if (len(sys.argv)>1 and sys.argv[1]=='texts') else None
+  out=out or os.path.join(home(),'scan-texts.json')
+  json.dump({'v':1,'at':now(),'scan':T.get('generated'),'items':items},open(out,'w',encoding='utf-8'),ensure_ascii=False)
+  res={'texts':os.path.abspath(out),'bytes':os.path.getsize(out),'rows':len(rows),'new_rows':len(new),**n}
+  if not quiet:print(json.dumps(res,ensure_ascii=False))
+  return res
 def pack():
   out=arg('--out')
-  if not out:
-    base=next((p for p in('/home/claude',os.getcwd()) if os.path.isdir(p) and os.access(p,os.W_OK) and not p.startswith('/tmp')),os.getcwd())
-    out=os.path.join(base,'scan-state.zip')
+  if not out:out=os.path.join(home(),'scan-state.zip')
   base=load(W+'/state/base.json') or {}
   info={'v':1,'at':arg('--at') or now(),'export_at':base.get('export_at')}
   n=0
@@ -230,9 +307,14 @@ def pack():
     for k in STATE_META:
       d=load(f'{W}/meta/{k}.json')
       if isinstance(d,dict):z.writestr(f'meta/{k}.json',json.dumps(d,ensure_ascii=False))
-  print(json.dumps({'state':os.path.abspath(out),'bytes':os.path.getsize(out),'delta':n,'at':info['at']},ensure_ascii=False))
+  res={'state':os.path.abspath(out),'bytes':os.path.getsize(out),'delta':n,'at':info['at']}
+  try:t=texts(quiet=True)
+  except Exception as e:t=None;res['texts_error']=str(e)[:120]
+  res['texts']=t['texts'] if t else None
+  if t:res['texts_rows']={k:t[k] for k in('full','cut','none')}
+  print(json.dumps(res,ensure_ascii=False))
 if __name__=='__main__':
   c=sys.argv[1] if len(sys.argv)>1 else ''
-  f={'unpack':unpack,'wrote':wrote,'seen':seen,'mail':mail,'backlog':backlog,'wave':wave,'pack':pack}.get(c)
-  if not f:print('команды: unpack, wrote, seen, mail, backlog, wave, pack',file=sys.stderr);sys.exit(2)
+  f={'unpack':unpack,'wrote':wrote,'seen':seen,'mail':mail,'backlog':backlog,'wave':wave,'pack':pack,'texts':texts}.get(c)
+  if not f:print('команды: unpack, wrote, seen, mail, backlog, wave, pack, texts',file=sys.stderr);sys.exit(2)
   f()
