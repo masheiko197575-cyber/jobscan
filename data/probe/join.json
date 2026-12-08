@@ -1,0 +1,536 @@
+{
+ "at": "2026-12-08T15:11:42Z",
+ "pages": [
+  {
+   "slug": "nexuneu",
+   "status": 200,
+   "length": 144254,
+   "islands": 1,
+   "top": [
+    "pageData",
+    "intl"
+   ],
+   "pageData_keys": [
+    "job",
+    "jobs",
+    "company",
+    "currentUser",
+    "recruiterStatus",
+    "mediaItems",
+    "companyImages",
+    "spontaneousApplication"
+   ],
+   "jobs_keys": [
+    "items",
+    "pagination",
+    "filters",
+    "aggregations"
+   ],
+   "pagination": {
+    "page": 1,
+    "pageCount": 1,
+    "pageSize": 5,
+    "perPage": 5,
+    "total": 3
+   },
+   "items": 3,
+   "titles": [
+    [
+     "16999826-accounting-manager-m-w-d",
+     "Accounting Manager (m/w/d)"
+    ],
+    [
+     "17006723-flaechenakquisiteur-in-m-w-d-erneuerbare-energien",
+     "Flächenakquisiteur/in (m/w/d) – Erneuerbare Energien"
+    ],
+    [
+     "17006892-project-development-manager-f-m-d-photovoltaics-and-permitting",
+     "Project Development Manager (f/m/d) – Photovoltaics & Permitting"
+    ]
+   ],
+   "first_item": {
+    "idParam": "16999826-accounting-manager-m-w-d",
+    "id": 16887783,
+    "remoteType": "COUNTRY",
+    "title": "Accounting Manager (m/w/d)",
+    "createdAt": "2026-10-29T10:14:50.363Z",
+    "workplaceType": "REMOTE",
+    "city": {
+     "cityName": "Berlin",
+     "countryName": "Germany"
+    },
+    "employmentType": {
+     "name": "Employee"
+    },
+    "category": {
+     "name": "Financial, Chief Accountant"
+    },
+    "occupationField": null,
+    "country": {
+     "iso3166": "DE"
+    }
+   },
+   "item_shape": {
+    "idParam": "str:16999826-accounting-manager-m-w-d",
+    "id": 16887783,
+    "remoteType": "str:COUNTRY",
+    "title": "str:Accounting Manager (m/w/d)",
+    "createdAt": "str:2026-10-29T10:14:50.363Z",
+    "workplaceType": "str:REMOTE",
+    "city": {
+     "cityName": "str:Berlin",
+     "countryName": "str:Germany"
+    },
+    "employmentType": {
+     "name": "str:Employee"
+    },
+    "category": {
+     "name": "str:Financial, Chief Accountant"
+    },
+    "occupationField": null,
+    "country": {
+     "iso3166": "str:DE"
+    }
+   },
+   "job_page": {
+    "url": "https://join.com/companies/nexuneu/16999826-accounting-manager-m-w-d",
+    "status": 200,
+    "length": 159028,
+    "islands": 1,
+    "pageData_keys": [
+     "job",
+     "jobs",
+     "company",
+     "currentUser",
+     "recruiterStatus",
+     "mediaItems",
+     "companyImages",
+     "spontaneousApplication"
+    ],
+    "job_shape": {
+     "id": 16887783,
+     "idParam": "str:16999826-accounting-manager-m-w-d",
+     "title": "str:Accounting Manager (m/w/d)",
+     "status": "str:ONLINE",
+     "createdAt": "str:2026-10-29T10:14:50.363Z",
+     "updatedAt": "str:2026-11-30T10:30:44.900Z",
+     "closedAt": null,
+     "lastId": 16999826,
+     "ogImageUrl": "str:https://cdn.join.com/ogimages/16887783/1794228727915.png",
+     "companyId": 166252,
+     "company": {
+      "id": "int",
+      "name": "str",
+      "domain": "str",
+      "url": "str",
+      "desc": "str",
+      "logoId": "str",
+      "isPublic": "bool",
+      "inReview": "bool",
+      "numberOfEmployees": "dict",
+      "imageIds": "list",
+      "linkedinCompanyUrl": "str",
+      "xingCompanyUrl": "str",
+      "industry": "dict",
+      "preference": "dict"
+     },
+     "companyDesc": "str:At Nexun, we are passionately committed to accelerating Euro",
+     "companyUrl": "str:https://nexun.eu",
+     "industry": {
+      "id": "int",
+      "name": "str"
+     },
+     "companyImageIds": [
+      "list[4]"
+     ],
+     "description": "str:<p>Unterstützt von <strong>Marguerite</strong>, einem führen",
+     "contactName": "str:Claudia Piescik",
+     "contactPictureId": "str:691ed02fa565500007adc590",
+     "contactTitle": "str:Head of HR",
+     "languageId": 1,
+     "language": {
+      "iso6391": "str",
+      "locale": "str"
+     },
+     "categoryId": 235,
+     "category": {
+      "name": "str"
+     },
+     "countryId": 86,
+     "country": {
+      "id": "int",
+      "iso3166": "str",
+      "name": "str"
+     },
+     "cityId": "str:04d66278-4ebb-4c00-a281-ed2aa195250d",
+     "city": {
+      "cityName": "str",
+      "countryCode": "str",
+      "countryName": "str",
+      "regionName": "NoneType"
+     },
+     "contractTypeId": 24,
+     "contractType": {
+      "id": "int",
+      "name": "str"
+     },
+     "employmentType": {
+      "googleType": "str",
+      "name": "str"
+     },
+     "employmentTerms": {
+      "annualVacationDays": "int",
+      "durationMonths": "NoneType",
+      "probationMonths": "int",
+      "startDate": "str",
+      "weeklyWorkingHours": "int"
+     },
+     "salaryFrequency": null,
+     "salaryAmountFrom": null,
+     "salaryAmountTo": null,
+     "workplaceType": "str:REMOTE",
+     "remoteType": "str:COUNTRY",
+     "office": {
+      "city": "dict",
+      "postalCode": "str",
+      "streetName": "str",
+      "streetNumber": "NoneType"
+     },
+     "hybrid": null,
+     "remoteRegion": null,
+     "isDescriptionSanitized": true
+    },
+    "desc_len": 4004,
+    "desc_start": "<p>Unterstützt von <strong>Marguerite</strong>, einem führenden paneuropäischen Infrastrukturfonds, ist <strong>Nexun</strong> eine schnell wachsende Plattform für die Entwicklung von Projekten im Bereich erneuerbare Energien, aktiv in Spanien, Frankreich, Deutschland, Italien, Polen und Österreich."
+   }
+  },
+  {
+   "slug": "terra",
+   "status": 200,
+   "length": 114701,
+   "islands": 1,
+   "top": [
+    "pageData",
+    "intl"
+   ],
+   "pageData_keys": [
+    "job",
+    "jobs",
+    "company",
+    "currentUser",
+    "recruiterStatus",
+    "mediaItems",
+    "companyImages",
+    "spontaneousApplication"
+   ],
+   "jobs_keys": [
+    "items",
+    "pagination",
+    "filters",
+    "aggregations"
+   ],
+   "pagination": {
+    "page": 1,
+    "pageCount": 0,
+    "pageSize": 5,
+    "perPage": 5,
+    "total": 0
+   },
+   "items": 0,
+   "titles": []
+  },
+  {
+   "slug": "zolar",
+   "status": 200,
+   "length": 105757,
+   "islands": 1,
+   "top": [
+    "pageData",
+    "intl"
+   ],
+   "pageData_keys": [
+    "job",
+    "jobs",
+    "company",
+    "currentUser",
+    "recruiterStatus",
+    "mediaItems",
+    "companyImages",
+    "spontaneousApplication"
+   ],
+   "jobs_keys": [
+    "items",
+    "pagination",
+    "filters",
+    "aggregations"
+   ],
+   "pagination": {
+    "page": 1,
+    "pageCount": 0,
+    "pageSize": 5,
+    "perPage": 5,
+    "total": 0
+   },
+   "items": 0,
+   "titles": []
+  },
+  {
+   "slug": "energiekonzepte-deutschland",
+   "status": 200,
+   "length": 95657,
+   "islands": 1,
+   "top": [
+    "pageData",
+    "intl"
+   ],
+   "pageData_keys": [
+    "job",
+    "jobs",
+    "company",
+    "currentUser",
+    "recruiterStatus",
+    "mediaItems",
+    "companyImages",
+    "spontaneousApplication"
+   ],
+   "jobs_keys": [
+    "items",
+    "pagination",
+    "filters",
+    "aggregations"
+   ],
+   "pagination": {
+    "page": 1,
+    "pageCount": 0,
+    "pageSize": 5,
+    "perPage": 5,
+    "total": 0
+   },
+   "items": 0,
+   "titles": []
+  },
+  {
+   "slug": "1komma5grad",
+   "status": 200,
+   "length": 164381,
+   "islands": 1,
+   "top": [
+    "pageData",
+    "intl"
+   ],
+   "pageData_keys": [
+    "job",
+    "jobs",
+    "company",
+    "currentUser",
+    "recruiterStatus",
+    "mediaItems",
+    "companyImages",
+    "spontaneousApplication",
+    "savedJob"
+   ],
+   "jobs_keys": [
+    "items",
+    "pagination",
+    "filters",
+    "aggregations"
+   ],
+   "pagination": {
+    "page": 1,
+    "pageCount": 34,
+    "pageSize": 5,
+    "perPage": 5,
+    "total": 168
+   },
+   "items": 5,
+   "titles": [
+    [
+     "16991809-anlagenmechaniker-shk-m-w-d-waermepumpen-und-heiztechnik-1komma5-berlin",
+     "Anlagenmechaniker SHK (m/w/d) Wärmepumpen & Heiztechnik - 1KOMMA5° Berlin"
+    ],
+    [
+     "17003386-anlagenmechaniker-shk-m-w-d-waermepumpen-und-heiztechnik-1komma5-biedenkopf",
+     "Anlagenmechaniker SHK (m/w/d) Wärmepumpen & Heiztechnik - 1KOMMA5° Biedenkopf"
+    ],
+    [
+     "17005484-anlagenmechaniker-shk-m-w-d-waermepumpen-und-heiztechnik-1komma5-bielefeld",
+     "Anlagenmechaniker SHK (m/w/d) Wärmepumpen & Heiztechnik - 1KOMMA5° Bielefeld"
+    ],
+    [
+     "17013884-anlagenmechaniker-shk-m-w-d-waermepumpen-und-heiztechnik-1komma5-braunschweig",
+     "Anlagenmechaniker SHK (m/w/d) Wärmepumpen & Heiztechnik - 1KOMMA5° Braunschweig"
+    ],
+    [
+     "17007629-anlagenmechaniker-shk-m-w-d-waermepumpen-und-heiztechnik-1komma5-bremen",
+     "Anlagenmechaniker SHK (m/w/d) Wärmepumpen & Heiztechnik - 1KOMMA5° Bremen"
+    ]
+   ],
+   "first_item": {
+    "idParam": "16991809-anlagenmechaniker-shk-m-w-d-waermepumpen-und-heiztechnik-1komma5-berlin",
+    "id": 10948921,
+    "remoteType": null,
+    "title": "Anlagenmechaniker SHK (m/w/d) Wärmepumpen & Heiztechnik - 1KOMMA5° Berlin",
+    "createdAt": "2024-03-27T07:41:51.605Z",
+    "workplaceType": "ONSITE",
+    "city": {
+     "cityName": "Berlin",
+     "countryName": "Germany"
+    },
+    "employmentType": {
+     "name": "Employee"
+    },
+    "category": {
+     "name": "Heating, Plumbing"
+    },
+    "occupationField": {
+     "name": "HVAC & Plumbing"
+    },
+    "country": {
+     "iso3166": "DE"
+    }
+   },
+   "item_shape": {
+    "idParam": "str:16991809-anlagenmechaniker-shk-m-w-d-waermepumpen-und-heizte",
+    "id": 10948921,
+    "remoteType": null,
+    "title": "str:Anlagenmechaniker SHK (m/w/d) Wärmepumpen & Heiztechnik - 1K",
+    "createdAt": "str:2024-03-27T07:41:51.605Z",
+    "workplaceType": "str:ONSITE",
+    "city": {
+     "cityName": "str:Berlin",
+     "countryName": "str:Germany"
+    },
+    "employmentType": {
+     "name": "str:Employee"
+    },
+    "category": {
+     "name": "str:Heating, Plumbing"
+    },
+    "occupationField": {
+     "name": "str:HVAC & Plumbing"
+    },
+    "country": {
+     "iso3166": "str:DE"
+    }
+   },
+   "page2": {
+    "status": 200,
+    "pagination": {
+     "page": 2,
+     "pageCount": 34,
+     "pageSize": 5,
+     "perPage": 5,
+     "total": 168
+    },
+    "items": 5,
+    "first": [
+     "17016824-anlagenmechaniker-shk-m-w-d-waermepumpen-und-heiztechnik-1komma5-bremerhaven",
+     "17000677-anlagenmechaniker-shk-m-w-d-waermepumpen-und-heiztechnik-1komma5-chemnitz"
+    ]
+   },
+   "job_page": {
+    "url": "https://join.com/companies/1komma5grad/16991809-anlagenmechaniker-shk-m-w-d-waermepumpen-und-heiztechnik-1komma5-berlin",
+    "status": 200,
+    "length": 167830,
+    "islands": 1,
+    "pageData_keys": [
+     "job",
+     "jobs",
+     "company",
+     "currentUser",
+     "recruiterStatus",
+     "mediaItems",
+     "companyImages",
+     "spontaneousApplication"
+    ],
+    "job_shape": {
+     "id": 10948921,
+     "idParam": "str:16991809-anlagenmechaniker-shk-m-w-d-waermepumpen-und-heizte",
+     "title": "str:Anlagenmechaniker SHK (m/w/d) Wärmepumpen & Heiztechnik - 1K",
+     "status": "str:ONLINE",
+     "createdAt": "str:2024-03-27T07:41:51.605Z",
+     "updatedAt": "str:2026-11-30T14:34:46.794Z",
+     "closedAt": null,
+     "lastId": 16991809,
+     "ogImageUrl": "str:https://cdn.join.com/ogimages/10948921/1769704489932.png",
+     "companyId": 30107,
+     "company": {
+      "id": "int",
+      "name": "str",
+      "domain": "str",
+      "url": "str",
+      "desc": "str",
+      "logoId": "str",
+      "isPublic": "bool",
+      "inReview": "bool",
+      "numberOfEmployees": "dict",
+      "imageIds": "NoneType",
+      "linkedinCompanyUrl": "str",
+      "xingCompanyUrl": "str",
+      "industry": "dict",
+      "preference": "dict"
+     },
+     "companyDesc": "str:Bei **1KOMMA5°** verfolgen wir eine Vision: **Living on wind",
+     "companyUrl": "str:http://1komma5grad.com",
+     "industry": {
+      "id": "int",
+      "name": "str"
+     },
+     "companyImageIds": null,
+     "description": "str:<h2>1KOMMA5°</h2>\n<p>Bei <strong>1KOMMA5°</strong> verfolgen",
+     "contactName": null,
+     "contactPictureId": null,
+     "contactTitle": null,
+     "languageId": 1,
+     "language": {
+      "iso6391": "str",
+      "locale": "str"
+     },
+     "categoryId": 408,
+     "category": {
+      "name": "str"
+     },
+     "countryId": 86,
+     "country": {
+      "id": "int",
+      "iso3166": "str",
+      "name": "str"
+     },
+     "cityId": "str:04d66278-4ebb-4c00-a281-ed2aa195250d",
+     "city": {
+      "cityName": "str",
+      "countryCode": "str",
+      "countryName": "str",
+      "regionName": "NoneType"
+     },
+     "contractTypeId": 24,
+     "contractType": {
+      "id": "int",
+      "name": "str"
+     },
+     "employmentType": {
+      "googleType": "str",
+      "name": "str"
+     },
+     "employmentTerms": null,
+     "salaryFrequency": "str:PER_YEAR",
+     "salaryAmountFrom": null,
+     "salaryAmountTo": null,
+     "workplaceType": "str:ONSITE",
+     "remoteType": null,
+     "office": {
+      "city": "dict",
+      "postalCode": "NoneType",
+      "streetName": "NoneType",
+      "streetNumber": "NoneType"
+     },
+     "hybrid": null,
+     "remoteRegion": null,
+     "isDescriptionSanitized": true
+    },
+    "desc_len": 3375,
+    "desc_start": "<h2>1KOMMA5°</h2>\n<p>Bei <strong>1KOMMA5°</strong> verfolgen wir eine Vision: <strong>Living on wind and sunlight forever for free</strong>. Dafür bauen wir mit Heartbeat AI das Energiesystem der Zukunft. Bist du dabei?<br />Wir bringen regionales Handwerk und skalierbare Software zusammen: Solar, S"
+   }
+  }
+ ]
+}
