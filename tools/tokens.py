@@ -69,4 +69,8 @@ def _shadow():
   return json.loads(o.splitlines()[-1]) if o else {'err':(r.stderr or 'пустой ответ').strip()[-160:]}
 try:parts['main']['prep_shadow']=_shadow()
 except Exception as e:parts['main']['prep_shadow']={'err':str(e)[:160]}
-print(json.dumps({'tokens':tot,'parts':parts},ensure_ascii=False))
+out={'tokens':tot,'parts':parts}
+# С декабря 2026 облачная сессия не хранит свой журнал на диске (~/.claude/projects пуст): расход токенов изнутри запуска
+# посчитать нечем. Это не ошибка запуска — в итогах просто нет токенов; «теневой» отбор при этом работает.
+if not u:out['note']='журнал сессии на диске недоступен — расход токенов не посчитан'
+print(json.dumps(out,ensure_ascii=False))

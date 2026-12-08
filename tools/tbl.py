@@ -1,0 +1,238 @@
+import json,os,re,sys,glob,io,zlib,zipfile,datetime as DT
+# Таблица вакансий для утреннего подбора — без чтения в контекст модели (с 08.12.2026).
+# С декабря 2026 облачная сессия не может читать базу артефакта в файлы: её инструменты (db_get, db_list, db_query)
+# отдают каждый документ прямо в контекст, а записать могут только текст, набранный моделью. Поэтому:
+#   * таблицу в файл пишет сама страница «Вакансии» (в браузере Андрея, без токенов) — вложение артефакта в конверте PDF,
+#     его id лежит в meta/export.asset; сессия скачивает файл (read_asset) и разбирает его этим скриптом;
+#   * большие служебные списки (просмотренные ссылки ATS, разобранные письма, отложенное, журнал волн) и то, что запуск
+#     сам записал в таблицу, живут в файле состояния — вложении zip, которое запуск кладёт в конце (upload_asset) и
+#     следующий запуск скачивает (id — meta/lastRun.state). Так следующий запуск знает о вчерашних записях, даже если
+#     Андрей не открывал таблицу и страница не обновила свой файл.
+# Команды:
+#   python3 tbl.py unpack --export <файл> [--state <файл>] [--last <ISO>]
+#       → /tmp/scan/db/<id>.json (вакансии, кроме архива), /tmp/scan/co/<id>.json, /tmp/scan/meta/<имя>.json,
+#         /tmp/scan/dedupe.py, /tmp/scan/index.json, /tmp/scan/index_keys.txt; печатает одну строку JSON со счётчиками
+#   python3 tbl.py wrote            — stdin: по строке JSON на записанный в таблицу документ:
+#         {"id": "<doc_id>", "set": {…}}   новая вакансия (поля для сверки: title, company, location, url, refnr,
+#                                           otherUrls, publishedAt, status; можно и весь документ)
+#         {"id": "<doc_id>", "patch": {…}} изменённые поля существующей; у компании — ещё "c": "companies"
+#   python3 tbl.py seen [url …]     — ссылки шага 8 (и /tmp/scan/ats_urls.json) → meta/atsSeen.json, последние 1500
+#   python3 tbl.py mail id [id …]   — разобранные письма → meta/mail.json, последние 300
+#   python3 tbl.py backlog [--clear] — stdin: строки JSON отложенных вакансий → meta/backlog.json
+#   python3 tbl.py wave start <суток> | wave '<JSON волны>' | wave finish — журнал волн meta/runLog.json
+#   python3 tbl.py pack [--at <ISO>] [--out <файл.zip>] — файл состояния для следующего запуска; печатает его путь
+W=os.environ.get('SCAN_BASE','/tmp/scan')
+FOCUS=('pv','bess','pv+bess')
+LIVE=('to_apply','applying','applied','interview','offer','rejected','rejected_interview','noreply')
+STATE_META=('atsSeen','mail','backlog','runLog')
+INDEX=('refnr','url','otherUrls','company','title','location','otherLocations','status','skipReason','relocation','publishedAt','appliedAt')
+def now():return DT.datetime.now(DT.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
+def ts(s):
+  if not isinstance(s,str) or len(s)<10:return None
+  try:
+    d=DT.datetime.fromisoformat(s.strip().replace('Z','+00:00'))
+    return d if d.tzinfo else d.replace(tzinfo=DT.timezone.utc)
+  except Exception:return None
+def load(p,default=None):
+  try:return json.load(open(p,encoding='utf-8'))
+  except Exception:return default
+def save(p,d):
+  os.makedirs(os.path.dirname(p),exist_ok=True)
+  json.dump(d,open(p,'w',encoding='utf-8'),ensure_ascii=False)
+def fname(i):
+  """Имя файла документа: id как есть, только без знаков, которых не бывает в именах файлов."""
+  return re.sub(r'[^A-Za-z0-9._~:@+-]','_',str(i))
+def read_export(p):
+  """Файл страницы: JSON в конверте PDF (между «stream» и «endstream», сжатый — /FlateDecode), zip с export.json или сам JSON."""
+  b=open(p,'rb').read()
+  if b[:4]==b'%PDF':
+    i=b.find(b'stream\n')
+    if i<0:raise ValueError('в конверте PDF нет данных')
+    head=b[:i].decode('latin-1');m=re.search(r'/Length (\d+)',head)
+    body=b[i+7:i+7+int(m.group(1))] if m else b[i+7:b.rfind(b'\nendstream')]
+    if '/FlateDecode' in head:body=zlib.decompress(body)
+    return json.loads(body.decode('utf-8'))
+  if b[:2]==b'PK':
+    z=zipfile.ZipFile(io.BytesIO(b));n=next((x for x in z.namelist() if x.endswith('.json')),None)
+    return json.loads(z.read(n).decode('utf-8'))
+  return json.loads(b.decode('utf-8'))
+def read_state(p):
+  """Файл состояния прошлого запуска: {'info':…, 'delta':[…], 'meta':{имя: документ}}; файла нет или он не читается — пусто."""
+  st={'info':{},'delta':[],'meta':{}}
+  if not p or not os.path.exists(p):return st
+  z=zipfile.ZipFile(p)
+  for n in z.namelist():
+    try:t=z.read(n).decode('utf-8')
+    except Exception:continue
+    if n=='info.json':st['info']=json.loads(t)
+    elif n=='delta.jsonl':
+      for l in t.splitlines():
+        try:st['delta'].append(json.loads(l))
+        except Exception:pass
+    elif n.startswith('meta/') and n.endswith('.json'):
+      try:st['meta'][n[5:-5]]=json.loads(t)
+      except Exception:pass
+  return st
+def keep(r):
+  """Строки для сверки — все, кроме архива прежнего широкого поиска (как три запроса шага 1 до декабря 2026)."""
+  return r.get('sector') in FOCUS or r.get('source')=='Вручную' or r.get('pending') is True or (r.get('status') or 'new') in LIVE
+def index_row(r):
+  o={'id':r.get('id')}
+  for k in INDEX:
+    if r.get(k) not in (None,'',[]):o[k]=r[k]
+  return o
+def dedupe():
+  sys.path.insert(0,W)
+  try:
+    import importlib,dedupe as D
+    return importlib.reload(D)
+  except Exception:return None
+def row_keys(D,r):
+  if D is not None:
+    try:return {str(k) for k in D.keys(r) if k}
+    except Exception:pass
+  ks={str(r.get(k)) for k in('id','refnr','url') if r.get(k)}
+  ks|={u for u in (r.get('otherUrls') or []) if isinstance(u,str)}
+  return ks
+def build_index():
+  D=dedupe();rows=[]
+  for p in sorted(glob.glob(W+'/db/*.json')):
+    r=load(p)
+    if isinstance(r,dict) and r.get('id'):rows.append(r)
+  save(W+'/index.json',[index_row(r) for r in rows])
+  K=set()
+  for r in rows:K|=row_keys(D,r)
+  open(W+'/index_keys.txt','w',encoding='utf-8').write('\n'.join(sorted(K))+'\n')
+  return len(rows),len(K),D is not None
+def arg(name,default=None):
+  a=sys.argv
+  return a[a.index(name)+1] if name in a and a.index(name)+1<len(a) else default
+def unpack():
+  warn=[];exp={};out={}
+  ep=arg('--export')
+  if ep:
+    try:exp=read_export(ep)
+    except Exception as e:warn.append('файл таблицы не читается: '+str(e)[:120])
+  else:warn.append('файла таблицы нет')
+  try:st=read_state(arg('--state'))
+  except Exception as e:
+    st={'info':{},'delta':[],'meta':{}};warn.append('файл состояния не читается: '+str(e)[:120])
+  eat=ts(exp.get('at'));jobs={};cos={}
+  for x in exp.get('jobs') or []:
+    if isinstance(x,dict) and x.get('id') and isinstance(x.get('data'),dict):jobs[str(x['id'])]=dict(x['data'],id=str(x['id']))
+  for x in exp.get('companies') or []:
+    if isinstance(x,dict) and x.get('id') and isinstance(x.get('data'),dict):cos[str(x['id'])]=dict(x['data'],id=str(x['id']))
+  # то, что прошлые запуски записали после того, как страница обновила свой файл
+  applied=old=0;carry=[]
+  for e in st['delta']:
+    t=ts(e.get('at'))
+    if eat and t and t<=eat:old+=1;continue
+    carry.append(e)
+    tgt=cos if e.get('c')=='companies' else jobs;i=str(e.get('id') or '')
+    if not i:continue
+    if isinstance(e.get('set'),dict):tgt[i]=dict(e['set'],id=i);applied+=1
+    elif isinstance(e.get('patch'),dict):
+      if i in tgt:tgt[i]=dict(tgt[i],**e['patch']);applied+=1
+      else:tgt[i]=dict(e['patch'],id=i);applied+=1
+  for d in('db','co','meta','state','out'):os.makedirs(f'{W}/{d}',exist_ok=True)
+  for p in glob.glob(W+'/db/*.json')+glob.glob(W+'/co/*.json'):os.remove(p)
+  n=0
+  for i,r in jobs.items():
+    if keep(r):save(f'{W}/db/{fname(i)}.json',r);n+=1
+  for i,c in cos.items():save(f'{W}/co/{fname(i)}.json',c)
+  meta=dict(exp.get('meta') or {})
+  for k in STATE_META:
+    if isinstance(st['meta'].get(k),dict):meta[k]=st['meta'][k]
+  # время прошлого запуска: самое позднее из файла страницы, файла состояния и --last (из meta/lastRun в базе)
+  cand=[x for x in [(meta.get('lastRun') or {}).get('at'),st['info'].get('at'),arg('--last')] if ts(x)]
+  if cand:
+    last=max(cand,key=ts);lr=dict(meta.get('lastRun') or {})
+    if lr.get('at')!=last:lr={'at':last}
+    meta['lastRun']=lr
+  for k,v in meta.items():
+    if isinstance(v,dict):save(f'{W}/meta/{k}.json',v)
+  code=(meta.get('code') or {}).get('dedupe')
+  if isinstance(code,str) and code.strip():open(W+'/dedupe.py','w',encoding='utf-8').write(code)
+  else:warn.append('нет модуля сверки (meta/code.dedupe)')
+  with open(W+'/state/delta.jsonl','w',encoding='utf-8') as f:
+    for e in carry:f.write(json.dumps(e,ensure_ascii=False)+'\n')
+  save(W+'/state/base.json',{'export_at':exp.get('at'),'state_at':st['info'].get('at')})
+  rows,keys,ok=build_index()
+  if not ok:warn.append('модуль сверки не загрузился — ключи только по id, refnr и ссылкам')
+  age=round((DT.datetime.now(DT.timezone.utc)-eat).total_seconds()/3600,1) if eat else None
+  if age is not None and age>72:warn.append(f'файл таблицы старше 3 суток ({round(age/24)} дн.) — статусы Андрея в нём могли устареть')
+  out={'export_at':exp.get('at'),'export_age_h':age,'jobs_in_export':len(exp.get('jobs') or []),'db_rows':n,'companies':len(cos),
+       'state_at':st['info'].get('at'),'delta_applied':applied,'delta_older_than_export':old,'last_run_at':(meta.get('lastRun') or {}).get('at'),
+       'index_rows':rows,'keys':keys,'meta':sorted(meta.keys()),'warnings':warn}
+  print(json.dumps(out,ensure_ascii=False))
+def wrote():
+  at=now();n=0;D=None
+  with open(W+'/state/delta.jsonl','a',encoding='utf-8') as f:
+    for l in sys.stdin.read().splitlines():
+      l=l.strip()
+      if not l:continue
+      try:e=json.loads(l)
+      except Exception:print('не JSON: '+l[:80],file=sys.stderr);continue
+      i=str(e.get('id') or '')
+      if not i or not (isinstance(e.get('set'),dict) or isinstance(e.get('patch'),dict)):print('нет id, set или patch: '+l[:80],file=sys.stderr);continue
+      e['at']=at;f.write(json.dumps(e,ensure_ascii=False)+'\n');n+=1
+      d='co' if e.get('c')=='companies' else 'db';p=f'{W}/{d}/{fname(i)}.json';cur=load(p) or {}
+      r=dict(e['set'],id=i) if isinstance(e.get('set'),dict) else dict(cur,**e['patch'],id=i)
+      save(p,r)
+      if d=='db' and isinstance(e.get('set'),dict):save(f'{W}/out/{fname(i)}.json',r)
+  rows,keys,_=build_index()
+  print(json.dumps({'wrote':n,'index_rows':rows,'keys':keys},ensure_ascii=False))
+def meta_doc(name,default):
+  d=load(f'{W}/meta/{name}.json')
+  return d if isinstance(d,dict) else dict(default)
+def seen():
+  d=meta_doc('atsSeen',{'urls':[]});new=[u for u in (load(W+'/ats_urls.json') or []) if isinstance(u,str)]+[u for u in sys.argv[2:] if u.startswith('http')]
+  urls=[u for u in d.get('urls') or [] if isinstance(u,str)];have=set(urls)
+  for u in new:
+    if u not in have:urls.append(u);have.add(u)
+  d['urls']=urls[-1500:];d['at']=now();save(W+'/meta/atsSeen.json',d)
+  print(json.dumps({'atsSeen':len(d['urls']),'added':len([u for u in set(new)])},ensure_ascii=False))
+def mail():
+  d=meta_doc('mail',{'processed':[]});ids=[x for x in sys.argv[2:] if x]
+  old=[x for x in d.get('processed') or [] if isinstance(x,str) and x not in ids]
+  d['processed']=(ids+old)[:300];d['at']=now();save(W+'/meta/mail.json',d)
+  print(json.dumps({'processed':len(d['processed']),'added':len(ids)},ensure_ascii=False))
+def backlog():
+  items=[]
+  if '--clear' not in sys.argv:
+    for l in sys.stdin.read().splitlines():
+      try:
+        x=json.loads(l)
+        if isinstance(x,dict):items.append(x)
+      except Exception:pass
+  save(W+'/meta/backlog.json',{'items':items,'at':now()});print(json.dumps({'backlog':len(items)},ensure_ascii=False))
+def wave():
+  a=sys.argv[2:];d=meta_doc('runLog',{})
+  if a[:1]==['start']:d={'startedAt':now(),'days':int(a[1]) if len(a)>1 and a[1].isdigit() else None,'waves':[]}
+  elif a[:1]==['finish']:d['finishedAt']=now()
+  elif a:
+    try:w=json.loads(a[0])
+    except Exception:w={'note':a[0]}
+    w.setdefault('at',now());d.setdefault('waves',[]).append(w)
+  save(W+'/meta/runLog.json',d);print(json.dumps({'waves':len(d.get('waves') or [])},ensure_ascii=False))
+def pack():
+  out=arg('--out')
+  if not out:
+    base=next((p for p in('/home/claude',os.getcwd()) if os.path.isdir(p) and os.access(p,os.W_OK) and not p.startswith('/tmp')),os.getcwd())
+    out=os.path.join(base,'scan-state.zip')
+  base=load(W+'/state/base.json') or {}
+  info={'v':1,'at':arg('--at') or now(),'export_at':base.get('export_at')}
+  n=0
+  with zipfile.ZipFile(out,'w',zipfile.ZIP_DEFLATED) as z:
+    z.writestr('info.json',json.dumps(info,ensure_ascii=False))
+    dp=W+'/state/delta.jsonl';t=open(dp,encoding='utf-8').read() if os.path.exists(dp) else ''
+    n=len([l for l in t.splitlines() if l.strip()]);z.writestr('delta.jsonl',t)
+    for k in STATE_META:
+      d=load(f'{W}/meta/{k}.json')
+      if isinstance(d,dict):z.writestr(f'meta/{k}.json',json.dumps(d,ensure_ascii=False))
+  print(json.dumps({'state':os.path.abspath(out),'bytes':os.path.getsize(out),'delta':n,'at':info['at']},ensure_ascii=False))
+if __name__=='__main__':
+  c=sys.argv[1] if len(sys.argv)>1 else ''
+  f={'unpack':unpack,'wrote':wrote,'seen':seen,'mail':mail,'backlog':backlog,'wave':wave,'pack':pack}.get(c)
+  if not f:print('команды: unpack, wrote, seen, mail, backlog, wave, pack',file=sys.stderr);sys.exit(2)
+  f()
