@@ -1,60 +1,60 @@
-"""Probe 08.12.2026: was liefert JOIN (join.com/companies/<slug>) dem GitHub-Server? Der Scanner liest seit Anfang
-Dezember 0 Stellen, ohne Fehler. Nur lesen, gleicher User-Agent wie scan.py, keine Umgehung von Sperren."""
+"""Probe 08.12.2026 (2): JOIN liefert die Daten jetzt in <script type="application/json" id="island-page-data">.
+Struktur der Liste und einer Stellenseite ausgeben. Nur lesen, User-Agent wie scan.py."""
 import json, os, re, time
 import requests
 
 UA = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) jobscan/1.0"}
-NEXT_DATA = re.compile(r'<script id="__NEXT_DATA__"[^>]*>(.*?)</script>', re.S)
-cfg = json.load(open("config.json", encoding="utf-8"))
-slugs = [e["slug"] for e in cfg.get("join", [])]
-pick = slugs[:4] + slugs[30:32]
-out = {"at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "total_slugs": len(slugs), "pages": []}
+ISLAND = re.compile(r'<script[^>]*id="island-page-data"[^>]*>(.*?)</script>', re.S)
 os.makedirs("data/probe", exist_ok=True)
+out = {"at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "pages": []}
 
-def keys(o, depth=2):
+def shape(o, depth=3):
     if isinstance(o, dict):
-        return {k: (keys(v, depth - 1) if depth > 0 else type(v).__name__) for k, v in list(o.items())[:25]}
+        return {k: (shape(v, depth - 1) if depth > 0 else type(v).__name__) for k, v in list(o.items())[:40]}
     if isinstance(o, list):
-        return [f"list[{len(o)}]", keys(o[0], depth - 1) if o and depth > 0 else None]
-    return type(o).__name__
+        return [f"list[{len(o)}]"] + ([shape(o[0], depth - 1)] if o and depth > 0 else [])
+    if isinstance(o, str):
+        return "str:" + o[:60]
+    return o
 
-for i, slug in enumerate(pick):
-    url = f"https://join.com/companies/{slug}"
-    rec = {"slug": slug, "url": url}
+def island(url):
+    r = requests.get(url, headers=UA, timeout=40)
+    m = ISLAND.search(r.text)
+    return r.status_code, len(r.text), (json.loads(m.group(1)) if m else None), len(ISLAND.findall(r.text))
+
+for slug in ("nexuneu", "terra", "zolar", "energiekonzepte-deutschland", "1komma5grad"):
+    base = f"https://join.com/companies/{slug}"
+    rec = {"slug": slug}
     try:
-        r = requests.get(url, headers=UA, timeout=40)
-        t = r.text
-        rec.update(status=r.status_code, final_url=r.url, length=len(t),
-                   headers={k: v for k, v in r.headers.items() if k.lower() in ("server", "content-type", "cf-mitigated", "cf-ray", "x-powered-by", "x-nextjs-cache", "x-matched-path", "cache-control", "location")},
-                   title=(re.search(r"<title[^>]*>(.*?)</title>", t, re.S) or [None, None])[1],
-                   has_next_data=bool(NEXT_DATA.search(t)), next_f_pushes=t.count("self.__next_f.push"),
-                   count_idParam=t.count("idParam"), count_jobs_word=len(re.findall(r'"jobs"', t)),
-                   ld_json=len(re.findall(r'application/ld\+json', t)),
-                   script_srcs=re.findall(r'<script[^>]+src="([^"]+)"', t)[:6],
-                   api_hints=sorted(set(re.findall(r'["\'](/api/[a-zA-Z0-9_/\-{}.]+)', t)))[:20],
-                   body_start=re.sub(r"\s+", " ", t[:300]))
-        m = NEXT_DATA.search(t)
-        if m:
-            try:
-                nd = json.loads(m.group(1))
-                pp = (nd.get("props") or {}).get("pageProps") or {}
-                rec["next_data_top"] = list(nd.keys())
-                rec["page"] = nd.get("page")
-                rec["pageProps_keys"] = keys(pp, 2)
-                pd = pp.get("pageData") or pp.get("initialState") or {}
-                jl = pd.get("jobs") if isinstance(pd, dict) else None
-                rec["jobs_items"] = len((jl or {}).get("items") or []) if isinstance(jl, dict) else None
-                rec["pagination"] = (jl or {}).get("pagination") if isinstance(jl, dict) else None
-            except Exception as e:  # noqa: BLE001
-                rec["next_data_error"] = str(e)[:200]
-        j = t.find("idParam")
-        if j >= 0:
-            rec["around_idParam"] = t[max(0, j - 400): j + 600]
-        if i == 0:
-            open("data/probe/join_first.html", "w", encoding="utf-8").write(t[:600000])
+        st, ln, d, n = island(base)
+        rec.update(status=st, length=ln, islands=n, top=list(d.keys()) if isinstance(d, dict) else None)
+        pd = (d or {}).get("pageData") or {}
+        rec["pageData_keys"] = list(pd.keys())
+        jl = pd.get("jobs") or {}
+        items = jl.get("items") or []
+        rec["jobs_keys"] = list(jl.keys()) if isinstance(jl, dict) else None
+        rec["pagination"] = jl.get("pagination")
+        rec["items"] = len(items)
+        rec["titles"] = [(it.get("idParam"), it.get("title")) for it in items[:8]]
+        if items:
+            rec["first_item"] = items[0]
+            rec["item_shape"] = shape(items[0], 2)
+            # zweite Seite: gleiches Verhalten wie bisher?
+            pag = jl.get("pagination") or {}
+            if int(pag.get("pageCount") or 1) > 1:
+                time.sleep(0.8)
+                st2, ln2, d2, _ = island(base + "?page=2")
+                j2 = ((d2 or {}).get("pageData") or {}).get("jobs") or {}
+                rec["page2"] = {"status": st2, "pagination": j2.get("pagination"), "items": len(j2.get("items") or []), "first": [(x.get("idParam")) for x in (j2.get("items") or [])[:2]]}
+            time.sleep(0.8)
+            ju = f"{base}/{items[0].get('idParam')}"
+            st3, ln3, d3, n3 = island(ju)
+            job = ((d3 or {}).get("pageData") or {}).get("job") or {}
+            rec["job_page"] = {"url": ju, "status": st3, "length": ln3, "islands": n3, "pageData_keys": list(((d3 or {}).get("pageData") or {}).keys()),
+                               "job_shape": shape(job, 1), "desc_len": len(job.get("description") or ""), "desc_start": (job.get("description") or "")[:300]}
     except Exception as e:  # noqa: BLE001
         rec["error"] = f"{type(e).__name__}: {e}"[:300]
     out["pages"].append(rec)
     time.sleep(1.0)
 json.dump(out, open("data/probe/join.json", "w", encoding="utf-8"), ensure_ascii=False, indent=1)
-print(json.dumps([{k: p.get(k) for k in ("slug", "status", "length", "has_next_data", "next_f_pushes", "count_idParam", "jobs_items")} for p in out["pages"]]))
+print(json.dumps([{k: p.get(k) for k in ("slug", "status", "islands", "items", "pagination", "error")} for p in out["pages"]], ensure_ascii=False))
