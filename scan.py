@@ -900,22 +900,42 @@ def scan_workday(e, details_cache):
 
 
 NEXT_DATA = re.compile(r'<script id="__NEXT_DATA__"[^>]*>(.*?)</script>', re.S)
+# Seit Anfang Dezember 2026 liefert JOIN die Seitendaten nicht mehr in __NEXT_DATA__, sondern in
+# <script type="application/json" id="island-page-data">{"pageData": {...}, "intl": ...}</script> — der Aufbau von
+# pageData (jobs.items, jobs.pagination, job) ist derselbe. Die Umstellung kam nach und nach (03.12.: 19 Stellen statt
+# ≈ 117, 08.12.: 0), und weil eine Seite ohne Datenblock als «keine Stellen» galt, gab es dazu keinen Fehler.
+JOIN_ISLAND = re.compile(r'<script[^>]*\bid="island-page-data"[^>]*>(.*?)</script>', re.S)
+JOIN_NO_DATA = set()  # Seiten ohne Datenblock in diesem Lauf (→ Fehler und Alarm statt stiller Null)
 
 
 def join_page(url):
-    """Daten einer JOIN-Seite (Firmen- oder Stellenseite) aus __NEXT_DATA__; None, wenn die Seite nicht lädt."""
+    """Daten einer JOIN-Seite (Firmen- oder Stellenseite): pageData aus island-page-data, sonst aus __NEXT_DATA__;
+    None, wenn die Seite nicht lädt; {} und ein Fehler, wenn sie lädt, aber keinen Datenblock hat."""
     raw = http_get(url, headers=UA, as_json=False)
     if raw is None:
         return None
     t = raw.decode("utf-8", "replace") if isinstance(raw, bytes) else raw
+    m = JOIN_ISLAND.search(t)
+    if m:
+        try:
+            pd = json.loads(m.group(1)).get("pageData")
+        except Exception:  # noqa: BLE001
+            pd = None
+        if isinstance(pd, dict):
+            return pd
     m = NEXT_DATA.search(t)
-    if not m:
-        return {}
-    try:
-        pp = (json.loads(m.group(1)).get("props") or {}).get("pageProps") or {}
-    except Exception:  # noqa: BLE001
-        return {}
-    return pp.get("pageData") or pp.get("initialState") or {}
+    if m:
+        try:
+            pp = (json.loads(m.group(1)).get("props") or {}).get("pageProps") or {}
+        except Exception:  # noqa: BLE001
+            pp = {}
+        pd = pp.get("pageData") or pp.get("initialState")
+        if isinstance(pd, dict) and pd:
+            return pd
+    if url not in JOIN_NO_DATA:
+        JOIN_NO_DATA.add(url)
+        err(f"JOIN {url}: Seitendaten nicht gefunden (Aufbau der Seite geändert?)")
+    return {}
 
 
 def scan_join(e, details_cache):
@@ -2592,6 +2612,9 @@ def health(prefer, boards, minutes):
     join_bad = sum(1 for e in ERRORS if e.startswith("JOIN") and "unvollständig" in e)
     if join_bad >= 3:
         alerts.append(f"JOIN: список вакансий неполный у {join_bad} из {len(CFG.get('join', []))} компаний")
+    join_blank = sum(1 for e in ERRORS if e.startswith("JOIN") and "Seitendaten nicht gefunden" in e)
+    if join_blank >= 3:
+        alerts.append(f"JOIN: на {join_blank} страницах нет данных — у сайта сменилась вёрстка, поправить join_page в scan.py")
     if STATS.get("pages_went_empty"):
         alerts.append("страницы вакансий вдруг пусты (проверить разметку): " + ", ".join(STATS["pages_went_empty"][:6]))
     wd_ids = set((STATS.get("workday") or {}).get("failed_ids") or [])  # eigene Warnung weiter unten
