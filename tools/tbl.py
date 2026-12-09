@@ -1,4 +1,4 @@
-import json,os,re,sys,glob,io,zlib,zipfile,datetime as DT
+import json,os,re,sys,glob,io,zlib,zipfile,urllib.parse,datetime as DT
 # Таблица вакансий для утреннего подбора — без чтения в контекст модели (с 08.12.2026).
 # С декабря 2026 облачная сессия не может читать базу артефакта в файлы: её инструменты (db_get, db_list, db_query)
 # отдают каждый документ прямо в контекст, а записать могут только текст, набранный моделью. Поэтому:
@@ -24,7 +24,9 @@ import json,os,re,sys,glob,io,zlib,zipfile,datetime as DT
 #         и, если сканер дал полные тексты (/tmp/scan/texts.json), путь файла текстов для страницы (texts)
 #   python3 tbl.py texts [--file <texts.json>] [--out <файл.json>] [--all] — только файл текстов: полные тексты вакансий
 #         для новых строк этого запуска и для открытых строк без текста. Страница «Вакансии» сама разносит его по
-#         карточкам (поле postingText и метка textState: full / cut / none) — без токенов. --all — для всех открытых строк
+#         карточкам (поле postingText и метка textState: full / cut / none) — без токенов. --all — для всех открытых строк.
+#         Ссылку, которую запуск записал обрезанной (начало ссылки сканера, тот же заголовок), файл несёт целой (url):
+#         страница исправляет её в карточке, а текст находится по целой ссылке
 W=os.environ.get('SCAN_BASE','/tmp/scan')
 FOCUS=('pv','bess','pv+bess')
 LIVE=('to_apply','applying','applied','interview','offer','rejected','rejected_interview','noreply')
@@ -240,6 +242,39 @@ def text_keys(D,r):
   for u in [r.get('url')]+[x for x in (r.get('otherUrls') or []) if isinstance(x,str)]:
     if u:ks|=typed(u);ks.add(u)
   return ks
+def nt(s):
+  return re.sub(r'\s+',' ',str(s or '')).strip().casefold()
+def clean_url(u):
+  """Ссылка без меток отслеживания (utm_*) — в карточку. Без таких меток возвращается как есть."""
+  try:
+    p=urllib.parse.urlsplit(u);q=urllib.parse.parse_qsl(p.query,keep_blank_values=True)
+    keep=[(k,v) for k,v in q if not k.lower().startswith('utm_')]
+    if len(keep)==len(q):return u
+    return urllib.parse.urlunsplit((p.scheme,p.netloc,p.path,urllib.parse.urlencode(keep),p.fragment))
+  except Exception:return u
+def scan_urls():
+  """Ссылки вакансий из файла сканера и их заголовки: {url: title}."""
+  out={}
+  def walk(x):
+    if isinstance(x,dict):
+      t=x.get('title');u=x.get('url')
+      if isinstance(t,str) and isinstance(u,str) and u.startswith('http'):out.setdefault(u,t)
+      for v in x.values():
+        if isinstance(v,(dict,list)):walk(v)
+    elif isinstance(x,list):
+      for v in x:walk(v)
+  walk(load(W+'/today.json'))
+  return out
+def whole_url(SU,r):
+  """Целая ссылка сканера для строки, чья ссылка — её обрезанное начало. 09.12.2026 запуск записал вакансию с доски
+  со ссылкой в 90 знаков из 223: ссылка в карточке никуда не вела, а полный текст не нашёлся. Берём, только когда
+  сомнений нет: ссылка строки длинная, обрывается посреди слова, у сканера ей отвечает ровно одна вакансия, и заголовок
+  у неё тот же. Иначе None."""
+  u=r.get('url');t=nt(r.get('title'))
+  if not isinstance(u,str) or len(u)<60 or not t or u in SU:return None
+  c=[k for k in SU if len(k)>len(u) and k.startswith(u) and k[len(u)] not in '?#&/']
+  if not c or len({clean_url(k) for k in c})!=1 or any(nt(SU[k])!=t for k in c) or len(c[0])>600:return None
+  return c[0]
 def texts(quiet=False):
   """Файл полных текстов для страницы. Правило Андрея (08.12.2026): в карточку идёт только полный текст вакансии;
   есть лишь обрезанный — метка «доступен лишь обрезанный текст вакансии» (cut), текста нет или он может быть неполным —
@@ -273,26 +308,44 @@ def texts(quiet=False):
     if (r.get('status') or 'new') not in OPEN or r.get('pending') is True:continue
     if not every and (r.get('textLen') or r.get('textState')=='full'):continue
     rows[str(r['id'])]=r
-  items=[];n={'full':0,'cut':0,'none':0}
+  items=[];n={'full':0,'cut':0,'none':0};SU=scan_urls();fixed=0
   for i,r in rows.items():
     hit=None
     for k in text_keys(D,r):
       c=best.get(k)
       if c is not None and (hit is None or RANK.get(c.get('state'),0)>RANK.get(hit.get('state'),0)):hit=c
+    whole=whole_url(SU,r);fix=clean_url(whole) if whole else None
+    if whole:   # ссылка строки обрезана: текст ищем и по целой
+      ks=[whole,fix]
+      if norm:
+        try:ks.append(norm(whole))
+        except Exception:pass
+      for k in ks:
+        c=best.get(k)
+        if c is not None and (hit is None or RANK.get(c.get('state'),0)>RANK.get(hit.get('state'),0)):hit=c
     st=(hit or {}).get('state')
     if st=='full' and isinstance(hit.get('text'),str) and hit['text'].strip():
-      items.append({'id':i,'state':'full','text':hit['text'].strip(),'src':hit.get('source') or ''});n['full']+=1
+      it={'id':i,'state':'full','text':hit['text'].strip(),'src':hit.get('source') or ''};n['full']+=1
     else:
       st='cut' if st=='cut' else 'none'
-      if i not in new and not every and (r.get('textState') or 'none')==st:continue  # без отметки карточка и так показывает «недоступен»
-      items.append({'id':i,'state':st});n[st]+=1
+      if not fix and i not in new and not every and (r.get('textState') or 'none')==st:continue  # без отметки карточка и так показывает «недоступен»
+      it={'id':i,'state':st};n[st]+=1
+    if fix:it['url']=fix;fixed+=1
+    items.append(it)
+  # открытые строки, у которых текст уже есть, а ссылка обрезана: в файл идёт только целая ссылка
+  for p in sorted(glob.glob(W+'/db/*.json')):
+    r=load(p)
+    if not isinstance(r,dict) or not r.get('id') or str(r['id']) in rows:continue
+    if (r.get('status') or 'new') not in OPEN or r.get('pending') is True:continue
+    whole=whole_url(SU,r)
+    if whole:items.append({'id':str(r['id']),'url':clean_url(whole)});fixed+=1
   if not items:
     if not quiet:print(json.dumps({'texts':None,'rows':len(rows)},ensure_ascii=False))
     return None
   out=arg('--out') if (len(sys.argv)>1 and sys.argv[1]=='texts') else None
   out=out or os.path.join(home(),'scan-texts.json')
   json.dump({'v':1,'at':now(),'scan':T.get('generated'),'items':items},open(out,'w',encoding='utf-8'),ensure_ascii=False)
-  res={'texts':os.path.abspath(out),'bytes':os.path.getsize(out),'rows':len(rows),'new_rows':len(new),**n}
+  res={'texts':os.path.abspath(out),'bytes':os.path.getsize(out),'rows':len(rows),'new_rows':len(new),**n,'urls':fixed}
   if not quiet:print(json.dumps(res,ensure_ascii=False))
   return res
 def pack():
