@@ -1,0 +1,406 @@
+{
+ "alerts": [
+  "страницы вакансий вдруг пусты (проверить разметку): Energiekontor, Hanwha Q CELLS",
+  "ленты компаний не загрузились: arteus-energy"
+ ],
+ "counts": {
+  "boards": 207,
+  "candidates": 108,
+  "other": 159,
+  "watch": 1014
+ },
+ "date": "2026-12-12",
+ "errors": [
+  "workday GOLDBECK (Gruppe): Liste nicht geladen (blocked)",
+  "workday BayWa r.e.: Liste nicht geladen (blocked)",
+  "workday Canadian Solar e-STORAGE: Liste nicht geladen (blocked)",
+  "workday Canadian Solar: Liste nicht geladen (blocked)",
+  "workday Zeppelin Power Systems: Liste nicht geladen (blocked)",
+  "workday Energiedienst: Liste nicht geladen (blocked)",
+  "workday Copenhagen Infrastructure Partners (Hamburg): Liste nicht geladen (blocked)",
+  "workday GETEC: Liste nicht geladen (blocked)",
+  "workday Pramac: Liste nicht geladen (blocked)"
+ ],
+ "generated": "2026-12-12T08:57:54Z",
+ "minutes": 9.3,
+ "stats": {
+  "atom_eejobs": {
+   "entries": 29,
+   "kept": 6
+  },
+  "atom_greenjobs": {
+   "entries": 110,
+   "kept": 6
+  },
+  "blind_count": 48,
+  "dropped": {
+   "disputed": 226,
+   "soft": 0,
+   "total": 2685
+  },
+  "fallback": {
+   "added": {
+    "baywa-re": 1,
+    "canadian-solar-e-storage": 2,
+    "cip": 0,
+    "energiedienst": 3,
+    "getec": 0,
+    "goldbeck-gruppe": 3,
+    "pramac": 6,
+    "zeppelin-power-systems": 1
+   },
+   "no_search": [],
+   "searched": {
+    "baywa-re": {
+     "indeed": 0,
+     "kept": 0,
+     "linkedin": 1
+    },
+    "canadian-solar-e-storage": {
+     "indeed": 2,
+     "kept": 0,
+     "linkedin": 1
+    },
+    "cip": {
+     "indeed": 0,
+     "kept": 0,
+     "linkedin": 0
+    },
+    "energiedienst": {
+     "indeed": 0,
+     "kept": 0,
+     "linkedin": 3
+    },
+    "getec": {
+     "indeed": 0,
+     "kept": 0,
+     "linkedin": 3
+    },
+    "goldbeck-gruppe": {
+     "indeed": 0,
+     "kept": 0,
+     "linkedin": 3
+    },
+    "pramac": {
+     "indeed": 1,
+     "kept": 0,
+     "linkedin": 5
+    },
+    "zeppelin-power-systems": {
+     "indeed": 0,
+     "kept": 0,
+     "linkedin": 1
+    }
+   }
+  },
+  "feeds": {
+   "companies": 163,
+   "failed": [
+    "arteus-energy",
+    "baywa-re",
+    "canadian-solar-e-storage",
+    "cip",
+    "energiedienst",
+    "getec",
+    "goldbeck-gruppe",
+    "pramac",
+    "zeppelin-power-systems"
+   ],
+   "jobs": {
+    "ashby": 7,
+    "dvinci": 23,
+    "greenhouse": 2,
+    "join": 113,
+    "jsonlist": 8,
+    "page": 152,
+    "personio": 383,
+    "recruitee": 18,
+    "rss": 7,
+    "sitemap": 16,
+    "smartrecruiters": 16,
+    "workable": 0,
+    "workday": 1
+   }
+  },
+  "first_seen_again": {
+   "boards": 0,
+   "watch": 0
+  },
+  "indeed": {
+   "abroad_dropped": 0,
+   "collapsed": 3,
+   "failed": 0,
+   "kept": 56,
+   "no_pv_bess_dropped": 11,
+   "raw": 215,
+   "regional": {
+    "kept": 3,
+    "raw": 35,
+    "searches": 12
+   },
+   "searches": 48,
+   "title_dropped": 145
+  },
+  "jobboerse_demoted_no_industry": 42,
+  "jobboerse_details_fetched": 0,
+  "jobboerse_per_query": {
+   "DE: Agri-PV": 1,
+   "DE: BESS": 13,
+   "DE: Batteriegroßspeicher": 0,
+   "DE: Batteriespeicher": 16,
+   "DE: Battery Storage": 2,
+   "DE: Einspeisung": 4,
+   "DE: Energiedienstleistungen": 9,
+   "DE: Energiemanagement": 117,
+   "DE: Energiespeicher": 13,
+   "DE: Energiewende": 345,
+   "DE: Energy Storage": 6,
+   "DE: Erneuerbare Energien": 194,
+   "DE: Freiflächenanlagen": 1,
+   "DE: Großbatteriespeicher": 2,
+   "DE: Mieterstrom": 0,
+   "DE: Netzanschluss": 14,
+   "DE: PV": 149,
+   "DE: Photovoltaik": 190,
+   "DE: Renewable Energy": 7,
+   "DE: Solar": 99,
+   "DE: Solaranlagen": 27,
+   "DE: Solarenergie": 0,
+   "DE: Solarpark": 1,
+   "DE: Stromspeicher": 7,
+   "рядом: Agri-PV": 0,
+   "рядом: BESS": 0,
+   "рядом: Batteriegroßspeicher": 0,
+   "рядом: Batteriespeicher": 1,
+   "рядом: Battery Storage": 0,
+   "рядом: Einspeisung": 0,
+   "рядом: Energiedienstleistungen": 0,
+   "рядом: Energiemanagement": 9,
+   "рядом: Energiespeicher": 0,
+   "рядом: Energiewende": 11,
+   "рядом: Energy Storage": 1,
+   "рядом: Erneuerbare Energien": 6,
+   "рядом: Freiflächenanlagen": 0,
+   "рядом: Großbatteriespeicher": 0,
+   "рядом: Mieterstrom": 0,
+   "рядом: Netzanschluss": 0,
+   "рядом: PV": 5,
+   "рядом: Photovoltaik": 12,
+   "рядом: Renewable Energy": 0,
+   "рядом: Solar": 6,
+   "рядом: Solaranlagen": 1,
+   "рядом: Solarenergie": 0,
+   "рядом: Solarpark": 0,
+   "рядом: Stromspeicher": 0,
+   "удалённо: Agri-PV": 0,
+   "удалённо: BESS": 1,
+   "удалённо: Batteriegroßspeicher": 0,
+   "удалённо: Batteriespeicher": 2,
+   "удалённо: Battery Storage": 0,
+   "удалённо: Einspeisung": 0,
+   "удалённо: Energiedienstleistungen": 3,
+   "удалённо: Energiemanagement": 3,
+   "удалённо: Energiespeicher": 0,
+   "удалённо: Energiewende": 23,
+   "удалённо: Energy Storage": 0,
+   "удалённо: Erneuerbare Energien": 21,
+   "удалённо: Freiflächenanlagen": 0,
+   "удалённо: Großbatteriespeicher": 0,
+   "удалённо: Mieterstrom": 0,
+   "удалённо: Netzanschluss": 0,
+   "удалённо: PV": 5,
+   "удалённо: Photovoltaik": 9,
+   "удалённо: Renewable Energy": 0,
+   "удалённо: Solar": 11,
+   "удалённо: Solaranlagen": 0,
+   "удалённо: Solarenergie": 0,
+   "удалённо: Solarpark": 0,
+   "удалённо: Stromspeicher": 0
+  },
+  "jobboerse_tiers": {
+   "drop": 654,
+   "other": 123,
+   "prefer": 151
+  },
+  "jobboerse_unique": 928,
+  "jobspy": {
+   "abroad_dropped": {
+    "linkedin": 1
+   },
+   "kept": {
+    "LinkedIn": 37
+   },
+   "not_read_why": {
+    "HTTP 429": 9
+   },
+   "regional": {
+    "beifang": 1,
+    "kept": 3,
+    "raw": 30,
+    "searches": 6
+   },
+   "texts": {
+    "cached": 63,
+    "no_pv_bess_dropped": 34,
+    "read": 13,
+    "retry_read": 7,
+    "retry_rounds": 2,
+    "tries_failed": 9,
+    "unreadable": 0
+   }
+  },
+  "minutes_by_source": {
+   "atom_xing": 6.7,
+   "feeds": 4.1,
+   "jobboerse": 5.2,
+   "jobspy": 9.2,
+   "serpapi": 0.0
+  },
+  "page_counts": {
+   "bessr": 3,
+   "blue-elephant-energy": 15,
+   "climagy": 4,
+   "dew21": 10,
+   "e3dc": 10,
+   "energieagentur-rems-murr": 2,
+   "energiekontor": 0,
+   "energiewerk": 4,
+   "evf-filstal": 4,
+   "franz-scheuerle-ulm": 5,
+   "greentech": 6,
+   "jurchen-technology": 1,
+   "kea-bw": 3,
+   "kreiswerke-barnim": 6,
+   "mein-solar": 2,
+   "notus-energy": 0,
+   "oeko-haus": 9,
+   "pfalzsolar": 0,
+   "pfalzwerke": 40,
+   "pne": 4,
+   "powerwerker": 6,
+   "prokon": 8,
+   "qcells": 0,
+   "res-deutschland": 2,
+   "sbp-sonne": 6,
+   "stadtwerke-tuebingen": 5,
+   "thuega-erneuerbare-energien": 9,
+   "uka": 74,
+   "wpd": 10
+  },
+  "pages_went_empty": [
+   "Energiekontor",
+   "Hanwha Q CELLS"
+  ],
+  "sample_item_keys": [
+   "aenderungsdatum",
+   "alleBerufe",
+   "arbeitgeberKundennummerHash",
+   "arbeitszeitSchichtNachtWochenende",
+   "arbeitszeitTeilzeitAbend",
+   "arbeitszeitTeilzeitFlexibel",
+   "arbeitszeitTeilzeitNachmittag",
+   "arbeitszeitTeilzeitVormittag",
+   "arbeitszeitVollzeit",
+   "datumErsteVeroeffentlichung",
+   "eintrittszeitraum",
+   "entfernung",
+   "firma",
+   "hauptberuf",
+   "homeofficemoeglich",
+   "istGeringfuegigeBeschaeftigung",
+   "quereinstiegGeeignet",
+   "referenznummer",
+   "stellenangebotsTitel",
+   "stellenangebotsart",
+   "stellenlokationen",
+   "verguetungsangabe",
+   "veroeffentlichungszeitraum",
+   "vertragsdauer"
+  ],
+  "serpapi": {
+   "configured": true,
+   "from_cache": true,
+   "left": 400,
+   "results": 69,
+   "skipped": "already today",
+   "used_today": 0
+  },
+  "stale": {
+   "dup_dropped": 0,
+   "flagged": 10
+  },
+  "texts": {
+   "cut": 413,
+   "full": 4225,
+   "unsure": 52
+  },
+  "title_soft": {
+   "feed": 18,
+   "no_pv_dropped": 22,
+   "text": 19,
+   "title": 16
+  },
+  "watch_failed": [
+   "arteus-energy"
+  ],
+  "workday": {
+   "429": 0,
+   "blocked": 4,
+   "deferred": [
+    "baywa-re",
+    "canadian-solar-e-storage",
+    "cip",
+    "energiedienst",
+    "getec",
+    "goldbeck-gruppe",
+    "pramac",
+    "zeppelin-power-systems"
+   ],
+   "details_cached": 0,
+   "details_failed": 0,
+   "details_read": 0,
+   "failed": [
+    "GOLDBECK (Gruppe)",
+    "BayWa r.e.",
+    "Canadian Solar e-STORAGE",
+    "Canadian Solar",
+    "Zeppelin Power Systems",
+    "Energiedienst",
+    "Copenhagen Infrastructure Partners (Hamburg)",
+    "GETEC",
+    "Pramac"
+   ],
+   "failed_ids": [
+    "goldbeck-gruppe",
+    "baywa-re",
+    "canadian-solar-e-storage",
+    "canadian-solar-e-storage",
+    "zeppelin-power-systems",
+    "energiedienst",
+    "cip",
+    "getec",
+    "pramac"
+   ],
+   "requests": 5,
+   "waited_s": 0
+  },
+  "xing": {
+   "abroad_dropped": 0,
+   "cards": 960,
+   "details_cached": 135,
+   "details_failed": 0,
+   "details_read": 3,
+   "kept": 34,
+   "no_pv_bess_dropped": 43,
+   "old_dropped": 61,
+   "regional": {
+    "cards": 160,
+    "searches": 14
+   },
+   "search_failed": 0,
+   "searches": 97,
+   "title_dropped": 182,
+   "unique": 320
+  }
+ }
+}
