@@ -1,0 +1,597 @@
+{
+ "alerts": [
+  "страницы вакансий вдруг пусты (проверить разметку): Energiekontor, Hanwha Q CELLS, BESSr",
+  "ленты компаний не загрузились: arteus-energy, dew21, r-power-deutschland, voltfang"
+ ],
+ "counts": {
+  "boards": 251,
+  "candidates": 105,
+  "other": 186,
+  "watch": 1019
+ },
+ "date": "2026-12-19",
+ "errors": [
+  "robots.txt verbietet https://recruitingapp-5083.de.umantis.com/Jobs/All",
+  "workday GOLDBECK (Gruppe): Liste nicht geladen (blocked)",
+  "workday BayWa r.e.: Liste nicht geladen (blocked)",
+  "workday Canadian Solar e-STORAGE: Liste nicht geladen (blocked)",
+  "workday Canadian Solar: Liste nicht geladen (blocked)",
+  "workday Zeppelin Power Systems: Liste nicht geladen (blocked)",
+  "workday Energiedienst: Liste nicht geladen (blocked)",
+  "workday Copenhagen Infrastructure Partners (Hamburg): Liste nicht geladen (blocked)",
+  "workday GETEC: Liste nicht geladen (blocked)",
+  "workday Pramac: Liste nicht geladen (blocked)"
+ ],
+ "generated": "2026-12-19T08:58:05Z",
+ "minutes": 22.3,
+ "stats": {
+  "atom_eejobs": {
+   "entries": 27,
+   "kept": 3
+  },
+  "atom_greenjobs": {
+   "entries": 167,
+   "kept": 3
+  },
+  "blind_count": 51,
+  "dropped": {
+   "disputed": 261,
+   "soft": 0,
+   "total": 3126
+  },
+  "fallback": {
+   "added": {
+    "baywa-re": 0,
+    "canadian-solar-e-storage": 2,
+    "cip": 1,
+    "energiedienst": 14,
+    "getec": 0,
+    "goldbeck-gruppe": 0,
+    "pramac": 1,
+    "zeppelin-power-systems": 1
+   },
+   "no_search": [],
+   "searched": {
+    "baywa-re": {
+     "indeed": 0,
+     "kept": 0,
+     "linkedin": 0
+    },
+    "canadian-solar-e-storage": {
+     "indeed": 0,
+     "kept": 0,
+     "linkedin": 2
+    },
+    "cip": {
+     "indeed": 1,
+     "kept": 0,
+     "linkedin": 0
+    },
+    "energiedienst": {
+     "indeed": 9,
+     "kept": 0,
+     "linkedin": 11
+    },
+    "getec": {
+     "indeed": 4,
+     "kept": 0,
+     "linkedin": 4
+    },
+    "goldbeck-gruppe": {
+     "indeed": 0,
+     "kept": 0,
+     "linkedin": 0
+    },
+    "pramac": {
+     "indeed": 0,
+     "kept": 0,
+     "linkedin": 1
+    },
+    "zeppelin-power-systems": {
+     "indeed": 0,
+     "kept": 0,
+     "linkedin": 1
+    }
+   }
+  },
+  "feeds": {
+   "companies": 163,
+   "failed": [
+    "arteus-energy",
+    "baywa-re",
+    "canadian-solar-e-storage",
+    "cip",
+    "dew21",
+    "energiedienst",
+    "getec",
+    "goldbeck-gruppe",
+    "pramac",
+    "r-power-deutschland",
+    "voltfang",
+    "zeppelin-power-systems"
+   ],
+   "jobs": {
+    "ashby": 6,
+    "dvinci": 24,
+    "greenhouse": 2,
+    "join": 107,
+    "jsonlist": 8,
+    "page": 137,
+    "personio": 355,
+    "recruitee": 19,
+    "rss": 7,
+    "sitemap": 16,
+    "smartrecruiters": 22,
+    "workable": 0,
+    "workday": 1
+   }
+  },
+  "first_seen_again": {
+   "boards": 0,
+   "watch": 0
+  },
+  "indeed": {
+   "abroad_dropped": 0,
+   "collapsed": 2,
+   "failed": 0,
+   "kept": 99,
+   "no_pv_bess_dropped": 13,
+   "raw": 372,
+   "regional": {
+    "kept": 0,
+    "raw": 33,
+    "searches": 12
+   },
+   "searches": 48,
+   "title_dropped": 258
+  },
+  "jobboerse_demoted_no_industry": 60,
+  "jobboerse_details_fetched": 46,
+  "jobboerse_per_query": {
+   "DE: Agri-PV": 1,
+   "DE: BESS": 17,
+   "DE: Batteriegroßspeicher": 0,
+   "DE: Batteriespeicher": 31,
+   "DE: Battery Storage": 2,
+   "DE: Einspeisung": 7,
+   "DE: Energiedienstleistungen": 10,
+   "DE: Energiemanagement": 75,
+   "DE: Energiespeicher": 5,
+   "DE: Energiewende": 253,
+   "DE: Energy Storage": 11,
+   "DE: Erneuerbare Energien": 218,
+   "DE: Freiflächenanlagen": 5,
+   "DE: Großbatteriespeicher": 2,
+   "DE: Mieterstrom": 6,
+   "DE: Netzanschluss": 35,
+   "DE: PV": 145,
+   "DE: Photovoltaik": 211,
+   "DE: Renewable Energy": 4,
+   "DE: Solar": 165,
+   "DE: Solaranlagen": 18,
+   "DE: Solarenergie": 9,
+   "DE: Solarpark": 1,
+   "DE: Stromspeicher": 12,
+   "рядом: Agri-PV": 0,
+   "рядом: BESS": 2,
+   "рядом: Batteriegroßspeicher": 0,
+   "рядом: Batteriespeicher": 7,
+   "рядом: Battery Storage": 0,
+   "рядом: Einspeisung": 0,
+   "рядом: Energiedienstleistungen": 0,
+   "рядом: Energiemanagement": 8,
+   "рядом: Energiespeicher": 0,
+   "рядом: Energiewende": 17,
+   "рядом: Energy Storage": 0,
+   "рядом: Erneuerbare Energien": 15,
+   "рядом: Freiflächenanlagen": 0,
+   "рядом: Großbatteriespeicher": 0,
+   "рядом: Mieterstrom": 0,
+   "рядом: Netzanschluss": 7,
+   "рядом: PV": 7,
+   "рядом: Photovoltaik": 25,
+   "рядом: Renewable Energy": 0,
+   "рядом: Solar": 11,
+   "рядом: Solaranlagen": 1,
+   "рядом: Solarenergie": 0,
+   "рядом: Solarpark": 0,
+   "рядом: Stromspeicher": 2,
+   "удалённо: Agri-PV": 0,
+   "удалённо: BESS": 1,
+   "удалённо: Batteriegroßspeicher": 0,
+   "удалённо: Batteriespeicher": 4,
+   "удалённо: Battery Storage": 0,
+   "удалённо: Einspeisung": 5,
+   "удалённо: Energiedienstleistungen": 1,
+   "удалённо: Energiemanagement": 7,
+   "удалённо: Energiespeicher": 3,
+   "удалённо: Energiewende": 41,
+   "удалённо: Energy Storage": 0,
+   "удалённо: Erneuerbare Energien": 33,
+   "удалённо: Freiflächenanlagen": 0,
+   "удалённо: Großbatteriespeicher": 0,
+   "удалённо: Mieterstrom": 4,
+   "удалённо: Netzanschluss": 12,
+   "удалённо: PV": 2,
+   "удалённо: Photovoltaik": 12,
+   "удалённо: Renewable Energy": 0,
+   "удалённо: Solar": 11,
+   "удалённо: Solaranlagen": 0,
+   "удалённо: Solarenergie": 0,
+   "удалённо: Solarpark": 0,
+   "удалённо: Stromspeicher": 2
+  },
+  "jobboerse_tiers": {
+   "drop": 666,
+   "other": 129,
+   "prefer": 168
+  },
+  "jobboerse_unique": 963,
+  "jobspy": {
+   "abroad_dropped": {
+    "linkedin": 2
+   },
+   "kept": {
+    "LinkedIn": 43
+   },
+   "not_read_why": {
+    "HTTP 429": 40
+   },
+   "regional": {
+    "beifang": 15,
+    "kept": 18,
+    "raw": 130,
+    "searches": 6
+   },
+   "texts": {
+    "cached": 9,
+    "no_pv_bess_dropped": 99,
+    "read": 136,
+    "retry_read": 33,
+    "retry_rounds": 2,
+    "tries_failed": 40,
+    "unreadable": 0
+   }
+  },
+  "minutes_by_source": {
+   "atom_xing": 10.7,
+   "feeds": 4.0,
+   "jobboerse": 6.0,
+   "jobspy": 22.3,
+   "serpapi": 1.9
+  },
+  "page_counts": {
+   "bessr": 0,
+   "blue-elephant-energy": 16,
+   "climagy": 4,
+   "dew21": null,
+   "e3dc": 9,
+   "energieagentur-rems-murr": 3,
+   "energiekontor": 0,
+   "energiewerk": 4,
+   "evf-filstal": 4,
+   "franz-scheuerle-ulm": 4,
+   "greentech": 7,
+   "jurchen-technology": 1,
+   "kea-bw": 1,
+   "kreiswerke-barnim": 5,
+   "mein-solar": 2,
+   "notus-energy": 0,
+   "oeko-haus": 9,
+   "pfalzsolar": 0,
+   "pfalzwerke": 41,
+   "pne": 4,
+   "powerwerker": 6,
+   "prokon": 5,
+   "qcells": 0,
+   "res-deutschland": 2,
+   "sbp-sonne": 6,
+   "stadtwerke-tuebingen": 5,
+   "thuega-erneuerbare-energien": 9,
+   "uka": 72,
+   "wpd": 10
+  },
+  "pages_went_empty": [
+   "Energiekontor",
+   "Hanwha Q CELLS",
+   "BESSr"
+  ],
+  "sample_detail_keys": [
+   "aenderungsdatum",
+   "allianzpartnerName",
+   "allianzpartnerUrl",
+   "arbeitszeitSchichtNachtWochenende",
+   "arbeitszeitTeilzeitAbend",
+   "arbeitszeitTeilzeitFlexibel",
+   "arbeitszeitTeilzeitNachmittag",
+   "arbeitszeitTeilzeitVormittag",
+   "arbeitszeitVollzeit",
+   "chiffrenummer",
+   "datumErsteVeroeffentlichung",
+   "eintrittszeitraum",
+   "externeURL",
+   "firma",
+   "hauptberuf",
+   "hauptberufId",
+   "homeofficemoeglich",
+   "istArbeitnehmerUeberlassung",
+   "istBehinderungGefordert",
+   "istBetreut",
+   "istGeringfuegigeBeschaeftigung",
+   "istPrivateArbeitsvermittlung",
+   "quereinstiegGeeignet",
+   "referenznummer",
+   "stellenangebotsBeschreibung",
+   "stellenangebotsTitel",
+   "stellenangebotsart",
+   "stellenlokationen",
+   "verguetungsangabe",
+   "veroeffentlichungszeitraum",
+   "vertragsdauer"
+  ],
+  "sample_item_keys": [
+   "aenderungsdatum",
+   "alleBerufe",
+   "arbeitgeberKundennummerHash",
+   "arbeitszeitVollzeit",
+   "artDerVerguetung",
+   "chiffrenummer",
+   "datumErsteVeroeffentlichung",
+   "eintrittszeitraum",
+   "entfernung",
+   "firma",
+   "gehaltsspanneBis",
+   "gehaltsspanneVon",
+   "hauptberuf",
+   "istGeringfuegigeBeschaeftigung",
+   "quereinstiegGeeignet",
+   "referenznummer",
+   "stellenangebotsTitel",
+   "stellenangebotsart",
+   "stellenlokationen",
+   "verguetungsangabe",
+   "veroeffentlichungszeitraum",
+   "vertragsdauer",
+   "weitereBerufe"
+  ],
+  "serpapi": {
+   "account": {
+    "extra_credits": 277,
+    "plan_searches_left": 28,
+    "searches_per_month": 250,
+    "this_month_usage": 222
+   },
+   "boost": 2,
+   "configured": true,
+   "filters_seen": [
+    {
+     "name": "Letzte 3 Tage",
+     "options": [
+      "Gestern",
+      "Letzte 3 Tage",
+      "Letzte Woche",
+      "Letzter Monat"
+     ]
+    },
+    {
+     "name": "Homeoffice",
+     "options": []
+    },
+    {
+     "name": "Jobtyp",
+     "options": [
+      "Vollzeit",
+      "Teilzeit",
+      "Vertrag",
+      "Praktikum"
+     ]
+    }
+   ],
+   "left": 305,
+   "per_query": {
+    "Google Jobs Stuttgart: Koordinator Netzanschluss": {
+     "kept": 1,
+     "more": true,
+     "new": 0,
+     "raw": 2
+    },
+    "Google Jobs Stuttgart: Projektassistenz Erneuerbare Energien": {
+     "kept": 1,
+     "more": true,
+     "new": 0,
+     "raw": 1
+    },
+    "Google Jobs Stuttgart: Projektmanager Energie": {
+     "kept": 6,
+     "more": true,
+     "new": 0,
+     "raw": 10
+    },
+    "Google Jobs Stuttgart: Projektmanager Energiedienstleistungen": {
+     "kept": 7,
+     "more": true,
+     "new": 1,
+     "raw": 10
+    },
+    "Google Jobs Stuttgart: Projektmanager Photovoltaik": {
+     "kept": 6,
+     "more": true,
+     "new": 0,
+     "raw": 10
+    },
+    "Google Jobs Stuttgart: Sachbearbeiter Netzanschluss": {
+     "kept": 2,
+     "more": true,
+     "new": 0,
+     "raw": 2
+    },
+    "Google Jobs: Auftragsabwicklung Photovoltaik": {
+     "kept": 6,
+     "more": true,
+     "new": 1,
+     "raw": 10
+    },
+    "Google Jobs: Einkäufer Photovoltaik": {
+     "kept": 5,
+     "more": true,
+     "new": 0,
+     "raw": 10
+    },
+    "Google Jobs: Project Manager Battery Storage": {
+     "kept": 0,
+     "more": false,
+     "new": 0,
+     "raw": 0
+    },
+    "Google Jobs: Project Manager Solar": {
+     "kept": 7,
+     "more": true,
+     "new": 0,
+     "raw": 10
+    },
+    "Google Jobs: Projektassistenz Erneuerbare Energien": {
+     "kept": 8,
+     "more": true,
+     "new": 2,
+     "raw": 10
+    },
+    "Google Jobs: Projektentwickler Batteriespeicher": {
+     "kept": 3,
+     "more": true,
+     "new": 1,
+     "raw": 10
+    },
+    "Google Jobs: Projektentwickler Photovoltaik": {
+     "kept": 4,
+     "more": true,
+     "new": 2,
+     "raw": 10
+    },
+    "Google Jobs: Projektmanager Batteriespeicher": {
+     "kept": 8,
+     "more": true,
+     "new": 2,
+     "raw": 10
+    },
+    "Google Jobs: Projektmanager Erneuerbare Energien": {
+     "kept": 6,
+     "more": true,
+     "new": 2,
+     "raw": 10
+    },
+    "Google Jobs: kaufmännischer Projektmanager Energie": {
+     "kept": 4,
+     "more": true,
+     "new": 2,
+     "raw": 10
+    }
+   },
+   "plan": "Free Plan",
+   "queries": [
+    "Projektmanager Batteriespeicher",
+    "Projektmanager Erneuerbare Energien",
+    "Auftragsabwicklung Photovoltaik",
+    "Projektassistenz Erneuerbare Energien",
+    "Einkäufer Photovoltaik",
+    "Projektentwickler Photovoltaik",
+    "Projektentwickler Batteriespeicher",
+    "Project Manager Solar",
+    "Project Manager Battery Storage",
+    "kaufmännischer Projektmanager Energie",
+    "Stuttgart: Projektassistenz Erneuerbare Energien",
+    "Stuttgart: Projektmanager Energie",
+    "Stuttgart: Koordinator Netzanschluss",
+    "Stuttgart: Sachbearbeiter Netzanschluss",
+    "Stuttgart: Projektmanager Energiedienstleistungen",
+    "Stuttgart: Projektmanager Photovoltaik"
+   ],
+   "response_keys": [
+    "filters",
+    "jobs_results",
+    "serpapi_pagination"
+   ],
+   "results": 64,
+   "uds": true,
+   "used_today": 16
+  },
+  "stale": {
+   "dup_dropped": 0,
+   "flagged": 8
+  },
+  "texts": {
+   "cut": 376,
+   "full": 4790,
+   "unsure": 52
+  },
+  "title_soft": {
+   "feed": 17,
+   "no_pv_dropped": 25,
+   "text": 19,
+   "title": 14
+  },
+  "watch_failed": [
+   "arteus-energy",
+   "r-power-deutschland",
+   "voltfang"
+  ],
+  "workday": {
+   "429": 0,
+   "blocked": 4,
+   "deferred": [
+    "baywa-re",
+    "canadian-solar-e-storage",
+    "cip",
+    "energiedienst",
+    "getec",
+    "goldbeck-gruppe",
+    "pramac",
+    "zeppelin-power-systems"
+   ],
+   "details_cached": 0,
+   "details_failed": 0,
+   "details_read": 0,
+   "failed": [
+    "GOLDBECK (Gruppe)",
+    "BayWa r.e.",
+    "Canadian Solar e-STORAGE",
+    "Canadian Solar",
+    "Zeppelin Power Systems",
+    "Energiedienst",
+    "Copenhagen Infrastructure Partners (Hamburg)",
+    "GETEC",
+    "Pramac"
+   ],
+   "failed_ids": [
+    "goldbeck-gruppe",
+    "baywa-re",
+    "canadian-solar-e-storage",
+    "canadian-solar-e-storage",
+    "zeppelin-power-systems",
+    "energiedienst",
+    "cip",
+    "getec",
+    "pramac"
+   ],
+   "requests": 5,
+   "waited_s": 0
+  },
+  "xing": {
+   "abroad_dropped": 0,
+   "cards": 1266,
+   "details_cached": 119,
+   "details_failed": 0,
+   "details_read": 63,
+   "kept": 44,
+   "no_pv_bess_dropped": 65,
+   "old_dropped": 73,
+   "regional": {
+    "cards": 181,
+    "searches": 16
+   },
+   "search_failed": 0,
+   "searches": 107,
+   "title_dropped": 222,
+   "unique": 404
+  }
+ }
+}
