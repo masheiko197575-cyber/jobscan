@@ -185,6 +185,7 @@
     {"id": "stadtwerke-waiblingen", "name": "Stadtwerke Waiblingen", "query": "Stadtwerke Waiblingen", "match": "stadtwerke waiblingen"},
     {"id": "stadtwerke-backnang", "name": "Stadtwerke Backnang", "query": "Stadtwerke Backnang", "match": "stadtwerke backnang"},
     {"id": "stadtwerke-fellbach", "name": "Stadtwerke Fellbach", "query": "Stadtwerke Fellbach", "match": "stadtwerke fellbach"},
+    {"id": "stadtwerke-schorndorf", "name": "Stadtwerke Schorndorf", "query": "Stadtwerke Schorndorf", "match": "stadtwerke schorndorf"},
     {"id": "evf-filstal", "name": "Energieversorgung Filstal (EVF)", "query": "Energieversorgung Filstal", "match": "filstal"},
     {"id": "stadtwerke-heidelberg", "name": "Stadtwerke Heidelberg", "query": "Stadtwerke Heidelberg", "match": "stadtwerke heidelberg"},
     {"id": "stadtwerke-baden-baden", "name": "Stadtwerke Baden-Baden", "query": "Stadtwerke Baden-Baden", "match": "stadtwerke baden-baden"},
