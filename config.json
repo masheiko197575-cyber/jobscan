@@ -5,6 +5,8 @@
   "workday_gap": 2.0,
   "workday_retry_s": 150,
   "max_details": 250,
+  "max_run_min": 35,
+  "no_industry_min_chars": 600,
   "fallback": {"enabled": true, "sites": ["indeed", "linkedin"], "hours_old": 168, "results_wanted": 30},
   "max_description_chars": 4000,
   "industry_terms": ["Photovoltaik", "PV", "Solar", "Solarpark", "Solaranlagen", "Agri-PV", "Batteriespeicher", "Großbatteriespeicher", "Batteriegroßspeicher", "Energiespeicher", "Stromspeicher", "BESS", "Battery Storage", "Energy Storage", "Erneuerbare Energien", "Renewable Energy", "Mieterstrom", "Solarenergie", "Energiewende", "Freiflächenanlagen", "Netzanschluss", "Einspeisung", "Energiedienstleistungen", "Energiemanagement"],
@@ -213,6 +215,8 @@
     {"id": "sonnenschmied", "name": "Sonnenschmied", "query": "Sonnenschmied", "match": "sonnenschmied"},
     {"id": "refu-elektronik", "name": "REFU Elektronik", "query": "REFU Elektronik", "match": "refu elektronik"},
     {"id": "solar-energie-andresen", "name": "Solar-Energie Andresen", "query": "Solar-Energie Andresen", "match": "solar-energie andresen"},
+    {"id": "solora", "name": "SOLORA", "query": "SOLORA", "match": "solora"},
+    {"id": "swiss-photovoltaik", "name": "Swiss Photovoltaik", "query": "Swiss Photovoltaik", "match": "swiss photovoltaik"},
     {"id": "seger-elektro", "name": "Seger Elektro", "query": "Seger Elektro", "match": "seger elektro"},
     {"id": "bima", "name": "BImA", "query": "Bundesanstalt für Immobilienaufgaben", "match": "immobilienaufgaben"},
     {"id": "strabag-pfs", "name": "STRABAG PFS", "query": "STRABAG Property", "match": "strabag property"},
@@ -231,7 +235,6 @@
     {"id": "schoeller-si", "name": "Schöller SI Erneuerbare", "feed": "https://schoeller.jobs.personio.de/xml", "pv_only": true},
     {"id": "ekd", "name": "Energiekonzepte Deutschland (EKD)", "feed": "https://energiekonzepte-deutschland.jobs.personio.de/xml"},
     {"id": "ju-niz-energy", "name": "ju:niz Energy", "feed": "https://juniz-energy.jobs.personio.com/xml"},
-    {"id": "arteus-energy", "name": "Arteus Energy", "feed": "https://arteus-energy.jobs.personio.de/xml"},
     {"id": "coppen", "name": "COPPEN", "feed": "https://coppen.jobs.personio.de/xml"},
     {"id": "cube-green-energy-sunfarming", "name": "Cube Green Energy / SUNfarming", "feed": "https://cube-green-energy-topco-ltd.jobs.personio.com/xml"},
     {"id": "dornieden-gruppe", "name": "DORNIEDEN Gruppe", "feed": "https://dornieden.jobs.personio.com/xml"},
@@ -251,7 +254,6 @@
     {"id": "sonnenernte", "name": "Sonnenernte", "feed": "https://sonnenernte-gmbh.jobs.personio.de/xml"},
     {"id": "sungrow-emea", "name": "Sungrow EMEA", "feed": "https://sungrow-emea.jobs.personio.de/xml", "location_regex": "German|Deutsch|München|Munich|Berlin|Frankfurt|Hamburg|Düsseldorf|Stuttgart|Köln|Cologne|Leipzig|Dresden|Hannover|Nürnberg|Remote"},
     {"id": "sunovis", "name": "Sunovis", "feed": "https://sunovis-gmbh.jobs.personio.de/xml"},
-    {"id": "voltfang", "name": "Voltfang", "feed": "https://voltfang.jobs.personio.de/xml"},
     {"id": "w-power-storage", "name": "W Power Storage", "feed": "https://wpower.jobs.personio.de/xml"},
     {"id": "good-yields-capital", "name": "Good Yields Capital", "feed": "https://goodyields-capital-gmbh.jobs.personio.de/xml"},
     {"id": "energieversum", "name": "Energieversum", "feed": "https://energieversum.jobs.personio.de/xml"},
@@ -263,7 +265,8 @@
     {"id": "centroplan", "name": "Centroplan", "feed": "https://centroplan-gmbh.jobs.personio.de/xml"},
     {"id": "trina-solar", "name": "Trina Solar", "feed": "https://trina-solar-1.jobs.personio.de/xml", "location_regex": "Germany|Deutschland"},
     {"id": "sunnic-lighthouse", "name": "Sunnic Lighthouse", "feed": "https://sunnic.jobs.personio.de/xml"},
-    {"id": "solar-energie-andresen", "name": "Solar-Energie Andresen", "feed": "https://solar-andresen.jobs.personio.de/xml"}
+    {"id": "solar-energie-andresen", "name": "Solar-Energie Andresen", "feed": "https://solar-andresen.jobs.personio.de/xml"},
+    {"id": "personal-factory", "name": "Personal Factory", "feed": "https://personalfactory.jobs.personio.de/xml"}
   ],
   "recruitee": [
     {"id": "instagrid", "name": "instagrid", "api": "https://instagrid.recruitee.com/api/offers/"},
@@ -328,11 +331,14 @@
     {"id": "ibm-solar", "name": "IBM-Solar", "slug": "ibm-solar"},
     {"id": "kleines-kraftwerk", "name": "Kleines Kraftwerk", "slug": "kleineskraftwerk"},
     {"id": "pvstrom-solar-investments", "name": "PVStrom Solar Investments", "slug": "pvstrom"},
-    {"id": "r-power-deutschland", "name": "R.Power Deutschland", "slug": "rpower"},
     {"id": "sb-rhein-solar", "name": "SB Rhein Solar", "slug": "rheinsolar"},
     {"id": "smartana", "name": "SMARTANA", "slug": "smartana"},
     {"id": "solario", "name": "Solario", "slug": "solario"},
-    {"id": "timeless-planet", "name": "Timeless Planet", "slug": "timeless-planet"}
+    {"id": "timeless-planet", "name": "Timeless Planet", "slug": "timeless-planet"},
+    {"id": "dj-solar-energie", "name": "DJ Solar Energie", "slug": "dj-solarenergie"},
+    {"id": "galvanek-energiesysteme", "name": "Galvanek Energiesysteme", "slug": "galvanek-bau"},
+    {"id": "grenic", "name": "grenic", "slug": "grenic"},
+    {"id": "voltvera", "name": "Voltvera", "slug": "voltverade"}
   ],
   "ashby": [
     {"id": "galvany", "name": "GALVANY", "board": "galvany"},
@@ -355,11 +361,18 @@
     {"id": "getec", "name": "GETEC", "host": "getec.wd103.myworkdayjobs.com", "tenant": "getec", "site": "External_Careers", "facet_match": "^(?:Germany|Deutschland)$", "pv_only": true},
     {"id": "pramac", "name": "Pramac", "host": "generac.wd5.myworkdayjobs.com", "tenant": "generac", "site": "ExternalCareers", "facet_match": "Germany"}
   ],
+  "rippling": [
+    {"id": "arteus-energy", "name": "Arteus Energy", "board": "arteus-energy"}
+  ],
+  "teamtailor": [
+    {"id": "urbasolar", "name": "Urbasolar", "host": "urbasolar.teamtailor.com"}
+  ],
   "sitemap": [
     {"id": "enbw", "name": "EnBW", "sitemap": "https://careers.enbw.com/sitemap.xml", "pv_only": true},
     {"id": "netze-bw", "name": "Netze BW", "sitemap": "https://careers.netze-bw.de/sitemap.xml", "pv_only": true},
     {"id": "metka-egn-germany", "name": "METKA EGN Germany", "sitemap": "https://careers.metlen.com/sitemap.xml", "job_regex": "/job/[^/]*?Germany-(?P<slug>.+)-[A-Za-z]{3,5}-\\d{4,6}/(?P<id>\\d+)/", "details": false},
-    {"id": "neoen-deutschland", "name": "Neoen Deutschland", "sitemap": "https://careers.neoen.com/sitemap.xml", "job_regex": "/annonce/(?P<id>\\d+)-(?P<slug>[^/?#]+)", "max_details": 60, "need_country": true}
+    {"id": "neoen-deutschland", "name": "Neoen Deutschland", "sitemap": "https://careers.neoen.com/sitemap.xml", "job_regex": "/annonce/(?P<id>\\d+)-(?P<slug>[^/?#]+)", "max_details": 60, "need_country": true},
+    {"id": "qcells", "name": "Hanwha Q CELLS", "sitemap": "https://8170263504.karriereportal.cloud/sitemap.xml", "job_regex": "/job/(?P<id>\\d+)-(?P<slug>[^/?#]+)", "details": false}
   ],
   "dvinci": [
     {"id": "scharr", "name": "SCHARR", "host": "scharr.dvinci-hr.com", "pv_only": true},
@@ -399,7 +412,6 @@
     {"id": "energieagentur-rems-murr", "name": "Energieagentur Rems-Murr", "url": "https://www.energieagentur-remsmurr.de/ueber-uns/jobs", "link": "/fileadmin/sites/e-energieagenturrm/Ueber_uns/(?P<id>[^/]+\\.pdf)$"},
     {"id": "energiekontor", "name": "Energiekontor", "url": "https://www.energiekontor.de/karriere.html", "urls": ["https://www.energiekontor.de/karriere/freie-mitarbeiterinnen.html", "https://www.energiekontor.de/karriere/solar.html"], "link": "energiekontor\\.de/karriere/(?P<id>[^?#]+)\\.html$", "need_marker": true},
     {"id": "evf-filstal", "name": "Energieversorgung Filstal (EVF)", "url": "https://karriere.evf.de/stellenangebote", "link": "karriere\\.evf\\.de/stellenangebote/job/(?P<id>[a-z0-9-]+)"},
-    {"id": "qcells", "name": "Hanwha Q CELLS", "url": "https://www.q-cells.de/1/ueber-uns/jobs", "urls": ["https://www.q-cells.de/jobs-en"], "link": "q-cells\\.de/(?:[a-z0-9-]+/)*(?:jobs|jobs-en|nachhaltige-jobs)/(?P<id>[a-z0-9][^?#\\\\\"]{5,})$"},
     {"id": "pne", "name": "PNE AG", "url": "https://karriere.pne-ag.com/de", "link": "karriere\\.pne-ag\\.com/.+-j(?P<id>\\d+)\\.html", "pv_only": true},
     {"id": "uka", "name": "UKA Umweltgerechte Kraftanlagen", "url": "https://karriere.uka-gruppe.de/stellenangebote.html", "link": "karriere\\.uka-gruppe\\.de/.+-j(?P<id>\\d+)\\.html", "pv_only": true},
     {"id": "wpd", "name": "wpd", "url": "https://www.wpd.de/jobs/", "link": "wpd\\.de/jobs/.+-j(?P<id>\\d+)\\.html", "pv_only": true},
@@ -410,16 +422,19 @@
     {"id": "res-deutschland", "name": "RES Deutschland", "url": "https://jobs.jobvite.com/resgroup/jobs/positions?l=Germany", "link": "jobs\\.jobvite\\.com/resgroup/job/(?P<id>[A-Za-z0-9]+)$", "keep": "Germany|Deutschland", "title_from": "page"},
     {"id": "bessr", "name": "BESSr", "url": "https://bessr-gmbh.de/karriere/", "urls": ["https://bessr-gmbh.de/career/?lang=en"], "link": "bessr-gmbh\\.de/(?:karriere|career)/(?:stellenanzeige|job-opening)-(?P<id>[a-z0-9-]+)/?(?:\\?lang=en)?$"},
     {"id": "mein-solar", "name": "Mein Solar", "url": "https://www.mein-solar.com/Karriere", "mode": "headings"},
+    {"id": "voltfang", "name": "Voltfang", "url": "https://jobs.leapsome.com/voltfang-gmbh", "link": "jobs\\.leapsome\\.com/voltfang-gmbh/jobs/(?P<id>[a-z0-9-]+)/?$", "title_from": "page"},
+    {"id": "r-power-deutschland", "name": "R.Power Deutschland", "url": "https://rpower.energy/en/career/", "link": "rpower\\.energy/(?:en/job|oferta)/(?P<id>[a-z0-9-]+)/?$", "title_regex": "^(?P<title>.+?)\\s+(?P<loc>Germany|Deutschland|Berlin|Hamburg|München|Munich|Frankfurt|Remote)\\b", "keep": "Germany|Deutschland|Berlin|Hamburg|München|Munich|Frankfurt|Remote"},
     {"id": "prokon", "name": "Prokon", "url": "https://stellenanzeigen.prokon.energy/de", "link": "stellenanzeigen\\.prokon\\.energy/de\\?id=(?P<id>[0-9a-f]{4,})", "pv_only": true}
   ],
   "atom": [
     {"id": "eejobs", "name": "eejobs.de", "url": "https://www.eejobs.de/angebote/neueste.html?&feed=atom"},
     {"id": "greenjobs", "name": "greenjobs.de", "url": "https://www.greenjobs.de/angebote/neueste.html?&feed=atom"}
   ],
-  "jobspy": {"enabled": true, "sites": ["linkedin"], "location": "Deutschland", "locations": {"linkedin": "Germany"}, "country_indeed": "germany", "hours_old": 24, "results_wanted": 40, "terms": ["Projektmanager Photovoltaik", "Sachbearbeiter Photovoltaik", "Disposition Photovoltaik", "Projektkoordination Photovoltaik", "Asset Manager Photovoltaik", "Auftragsmanagement Photovoltaik", "Koordinator Photovoltaik", "Projektentwicklung Photovoltaik", "Project Manager Solar", "Projektmanager Batteriespeicher", "Projektkoordinator Photovoltaik", "Auftragsmanager Photovoltaik", "Innendienst Photovoltaik", "Einkauf Batteriespeicher", "Disponent Batteriespeicher", "Assistant Solar", "Projektassistenz Photovoltaik", "Koordinator Batteriespeicher", "Project Coordinator BESS", "Procurement Manager BESS"], "linkedin_details_max": 350, "linkedin_retry": {"rounds": 3, "pause_s": 90, "max_s": 480}, "regional": {"label": "Stuttgart", "location": "Stuttgart, Baden-Württemberg, Germany", "distance": 50, "hours_old": 48, "results_wanted": 30, "terms": ["Photovoltaik", "Solar", "Batteriespeicher", "Energiespeicher", "Erneuerbare Energien", "Energiewende"]}},
+  "jobspy": {"enabled": true, "sites": ["linkedin"], "location": "Deutschland", "locations": {"linkedin": "Germany"}, "country_indeed": "germany", "hours_old": 24, "results_wanted": 40, "terms": ["Projektmanager Photovoltaik", "Sachbearbeiter Photovoltaik", "Disposition Photovoltaik", "Projektkoordination Photovoltaik", "Asset Manager Photovoltaik", "Auftragsmanagement Photovoltaik", "Koordinator Photovoltaik", "Projektentwicklung Photovoltaik", "Project Manager Solar", "Projektmanager Batteriespeicher", "Projektkoordinator Photovoltaik", "Auftragsmanager Photovoltaik", "Innendienst Photovoltaik", "Einkauf Batteriespeicher", "Disponent Batteriespeicher", "Assistant Solar", "Projektassistenz Photovoltaik", "Koordinator Batteriespeicher", "Project Coordinator BESS", "Procurement Manager BESS"], "linkedin_details_max": 350, "search_retry": {"gap_s": [4, 7], "rounds": 4, "pause_s": 75, "max_s": 540}, "linkedin_retry": {"rounds": 3, "pause_s": 90, "max_s": 480}, "regional": {"label": "Stuttgart", "location": "Stuttgart, Baden-Württemberg, Germany", "distance": 50, "hours_old": 48, "results_wanted": 30, "terms": ["Photovoltaik", "Solar", "Batteriespeicher", "Energiespeicher", "Erneuerbare Energien", "Energiewende"]}},
+  "rejobs": {"enabled": true, "categories": ["projektmanagement", "batterietechnologie", "solarenergie"], "max_age_days": 10, "max_details": 40},
   "xing": {"enabled": true, "location": "Deutschland", "max_details": 150, "max_age_days": 14, "pages_24h": 3, "broad_terms": ["Photovoltaik", "PV", "Solar", "Solarpark", "Solaranlagen", "Agri-PV", "Batteriespeicher", "Großbatteriespeicher", "Batteriegroßspeicher", "Energiespeicher", "Stromspeicher", "BESS", "Battery Storage", "Energy Storage", "Erneuerbare Energien", "Renewable Energy"], "regional": {"label": "Stuttgart", "location": "Stuttgart", "radius": 70, "since": "LAST_WEEK", "pages": 2, "terms": ["Photovoltaik", "Solar", "Batteriespeicher", "Energiespeicher", "Stromspeicher", "Erneuerbare Energien", "Energiewende", "Netzanschluss"]}},
   "indeed": {"enabled": true, "location": "Deutschland", "country": "germany", "hours_old": 48, "results_wanted": 40, "results_wanted_broad": 200, "broad_terms": ["Photovoltaik", "PV", "Solar", "Solarpark", "Solaranlagen", "Agri-PV", "Batteriespeicher", "Großbatteriespeicher", "Batteriegroßspeicher", "Energiespeicher", "Stromspeicher", "BESS", "Battery Storage", "Energy Storage", "Erneuerbare Energien", "Renewable Energy"], "regional": {"label": "Stuttgart", "location": "Stuttgart", "distance": 50, "hours_old": 72, "results_wanted": 100, "terms": ["Photovoltaik", "PV", "Solar", "Solarpark", "Batteriespeicher", "Energiespeicher", "Stromspeicher", "BESS", "Erneuerbare Energien", "Energiewende", "Netzanschluss", "Einspeisung"]}},
-  "serpapi": {"enabled": true, "reserve": 10, "max_age_days": 10, "gl": "de", "hl": "de", "google_domain": "google.de", "boost_above": 260, "passes": [{"label": "", "location": "Germany", "per_day": 5, "queries": ["Projektmanager Photovoltaik", "Projektkoordinator Photovoltaik", "Projektmanager Batteriespeicher", "Projektmanager Erneuerbare Energien", "Auftragsabwicklung Photovoltaik", "Projektassistenz Erneuerbare Energien", "Einkäufer Photovoltaik", "Projektentwickler Photovoltaik", "Projektentwickler Batteriespeicher", "Project Manager Solar", "Project Manager Battery Storage", "kaufmännischer Projektmanager Energie", "Koordinator Netzanschluss", "Vertragsmanager Energie", "Commercial Asset Manager Photovoltaik", "Projektkaufmann Energie", "Netzanmeldung Photovoltaik", "Auftragsmanagement Erneuerbare Energien", "Project Support Erneuerbare Energien", "Procurement Manager Battery Storage", "Projektkoordinator Batteriespeicher", "Sachbearbeiter Netzanschluss", "Sachbearbeiter Einspeisung", "Projektmanager Energiedienstleistungen"]}, {"label": "Stuttgart", "location": "Stuttgart, Baden-Württemberg, Germany", "lrad": 75, "per_day": 3, "queries": ["Projektmanager Photovoltaik", "Projektkoordinator Photovoltaik", "Projektmanager Batteriespeicher", "Projektmanager Erneuerbare Energien", "Auftragsabwicklung Photovoltaik", "Einkäufer Photovoltaik", "Projektassistenz Erneuerbare Energien", "Projektmanager Energie", "Koordinator Netzanschluss", "Sachbearbeiter Netzanschluss", "Projektmanager Energiedienstleistungen"]}]},
+  "serpapi": {"enabled": true, "reserve": 10, "max_age_days": 10, "gl": "de", "hl": "de", "google_domain": "google.de", "renewal_day": 5, "not_before": "09:30", "boost_above": 260, "passes": [{"label": "", "location": "Germany", "per_day": 5, "queries": ["Projektmanager Photovoltaik", "Projektkoordinator Photovoltaik", "Projektmanager Batteriespeicher", "Projektmanager Erneuerbare Energien", "Auftragsabwicklung Photovoltaik", "Projektassistenz Erneuerbare Energien", "Einkäufer Photovoltaik", "Projektentwickler Photovoltaik", "Projektentwickler Batteriespeicher", "Project Manager Solar", "Project Manager Battery Storage", "kaufmännischer Projektmanager Energie", "Koordinator Netzanschluss", "Vertragsmanager Energie", "Commercial Asset Manager Photovoltaik", "Projektkaufmann Energie", "Netzanmeldung Photovoltaik", "Auftragsmanagement Erneuerbare Energien", "Project Support Erneuerbare Energien", "Procurement Manager Battery Storage", "Projektkoordinator Batteriespeicher", "Sachbearbeiter Netzanschluss", "Sachbearbeiter Einspeisung", "Projektmanager Energiedienstleistungen"]}, {"label": "Stuttgart", "location": "Stuttgart, Baden-Württemberg, Germany", "lrad": 75, "per_day": 3, "queries": ["Projektmanager Photovoltaik", "Projektkoordinator Photovoltaik", "Projektmanager Batteriespeicher", "Projektmanager Erneuerbare Energien", "Auftragsabwicklung Photovoltaik", "Einkäufer Photovoltaik", "Projektassistenz Erneuerbare Energien", "Projektmanager Energie", "Koordinator Netzanschluss", "Sachbearbeiter Netzanschluss", "Projektmanager Energiedienstleistungen"]}]},
   "title_adjacent": "\\b(Wind\\w*|Offshore|Onshore|Wärmepumpe\\w*|Fernwärme\\w*|Nahwärme\\w*|Wärmenetz\\w*|Wärmeversorgung|Ladeinfrastruktur|Ladesäule\\w*|Ladepark\\w*|Elektromobilität|E-Mobilität|Klima\\w*|Netzbau|Leitungsbau|Kabelbau)\\b",
   "title_core": "Photovoltaik|\\bPV\\b|Solar|Speicher|\\bBESS\\b|Batterie|Battery|Erneuerbare|Renewable|Mieterstrom|Agri",
   "stale_hosts": ["talents.studysmarter.de"],

@@ -226,7 +226,7 @@ def cut_old(s):
     return isinstance(s, str) and not isinstance(s, Cut) and len(s) == MAX_DESC and s.endswith("…")
 
 
-CACHE_FULL = ("pg:", "sm:", "xing:")  # diese Cache-Einträge halten und liefern schon immer den ganzen Text
+CACHE_FULL = ("pg:", "sm:", "xing:", "rj:")  # diese Cache-Einträge halten und liefern schon immer den ganzen Text
 
 
 def cache_wrap(cache):
@@ -392,6 +392,9 @@ def note_drop(title, company, source, extra=None):
 
 # ----------------------------------------------------------------------------- HTTP
 
+GONE = {}  # Adresse → 404/410: die Liste einer Firma gibt es dort nicht mehr (Konto gelöscht, anderes Stellensystem)
+
+
 def http_get(url, params=None, headers=None, tries=3, as_json=True, timeout=40):
     last = None
     for i in range(tries):
@@ -402,6 +405,7 @@ def http_get(url, params=None, headers=None, tries=3, as_json=True, timeout=40):
                 last = "429"
                 continue
             if r.status_code in (404, 410):
+                GONE[url] = r.status_code
                 return None
             if r.status_code in (401, 403):
                 last = f"HTTP {r.status_code} {r.text[:80]}"
@@ -558,6 +562,40 @@ def aa_details(refnr):
     return info
 
 
+NO_IND_MIN = int(CFG.get("no_industry_min_chars", 600))
+
+
+def aa_fill(rec, details_cache, may_fetch=True):
+    """Text und Angaben der Jobbörse-Karte in die Stelle übernehmen (Cache nach refnr, 45 Tage); True, wenn die Karte gelesen
+    wurde. Steht in einem genügend langen Text kein Branchenwort (PV, Speicher, Netzanschluss …), bekommt die Stelle
+    no_pv=True, und der Cache hält nur diesen Vermerk: solche Stellen kommen nicht in die Datei (die Suchwörter der Jobbörse
+    treffen auch Nebensätze), ihre Texte würden details.json und texts.json nur aufblähen. Kurze Texte (Verweis auf eine
+    andere Seite) und Stellen ohne Text gelten als offen."""
+    c, read = details_cache.get(rec["refnr"]), False
+    # fehlt oder nur gekürzt gespeichert (Läufe bis 08.12.2026): lesen; misslingt das, gilt der gekürzte weiter
+    if (c is None or cut_old(c.get("description"))) and may_fetch:
+        new = aa_details(rec["refnr"])
+        read = True
+        time.sleep(0.5)
+        if new:
+            c = dict(new, cached_at=TODAY)
+            details_cache[rec["refnr"]] = c
+    if not c:
+        rec.setdefault("description", None)
+        return read
+    rec.update({k: v for k, v in c.items() if k != "cached_at" and v is not None})
+    if c.get("homeoffice_hint"):
+        rec["homeoffice"] = True
+    text = full_text(c.get("description"))
+    if not c.get("no_pv") and len(text) >= NO_IND_MIN:
+        blob = " ".join(str(rec.get(k) or "") for k in ("title", "beruf", "company", "employer_profile"))
+        if not INDUSTRY_STRICT.search(f"{blob} {text}"):
+            details_cache[rec["refnr"]] = {"no_pv": True, "cached_at": TODAY}
+            rec["no_pv"] = True
+            rec.pop("description", None)
+    return read
+
+
 def scan_jobboerse(details_cache):
     jobs = {}
     days = int(CFG.get("days", 7))
@@ -615,80 +653,65 @@ def scan_jobboerse(details_cache):
     STATS["jobboerse_tiers"] = {"prefer": len(tiers["prefer"]), "other": len(tiers["other"]), "drop": tiers["drop"]}
     log(f"Jobbörse: prefer {len(tiers['prefer'])}, other {len(tiers['other'])}, drop {tiers['drop']}")
 
-    # Beschreibungen für 'prefer' (Cache)
-    max_details = int(CFG.get("max_details", 250))
-    fetched = 0
-    for rec in sorted(tiers["prefer"], key=lambda r: (r.get("km") is None, r.get("km") or 0, r.get("published") or "")):
-        c = details_cache.get(rec["refnr"])
-        # fehlt oder nur gekürzt gespeichert (Läufe bis 08.12.2026): lesen; misslingt das, gilt der gekürzte weiter
-        if (c is None or cut_old(c.get("description"))) and fetched < max_details:
-            new = aa_details(rec["refnr"])
-            fetched += 1
-            time.sleep(0.5)
-            if new:
-                c = new
-                c["cached_at"] = TODAY
-                details_cache[rec["refnr"]] = c
-        if c:
-            rec.update({k: v for k, v in c.items() if k != "cached_at" and v is not None})
-            if c.get("homeoffice_hint"):
-                rec["homeoffice"] = True
-        else:
-            rec["description"] = None
-    # Branchen-Check: 'prefer' ohne Branchenwort in Titel+Text wandert nach 'other' (die Suchwörter treffen auch Nebensätze)
-    keep, demoted = [], 0
-    for rec in tiers["prefer"]:
-        blob = " ".join(str(rec.get(k) or "") for k in ("title", "beruf", "company", "description", "employer_profile"))
-        rec["industry_match"] = bool(INDUSTRY_STRICT.search(blob))
-        if rec["industry_match"] or rec.get("description") is None:
-            keep.append(rec)
-        else:
-            rec["title_tier"] = "other"
-            rec.pop("description", None)
-            tiers["other"].append(rec)
-            demoted += 1
-    tiers["prefer"] = keep
+    # Texte: Titel mit Rollenwort zuerst; seit 24.12.2026 auch die übrigen («other»). Die Jobbörse zeigt der Morgenaufgabe oft
+    # nur den Anfang des Textes (23.12.2026: SMA «SCM Professional»), der Scanner bekommt ihn über die API ganz.
+    # Stellen, deren Text kein Branchenwort enthält (aa_fill: no_pv), fallen weg; bis 24.12.2026 standen sie als bloße Titel
+    # in «other», ohne Hinweis, dass im Text nichts von PV oder Speicher steht
+    max_details, fetched, no_pv = int(CFG.get("max_details", 250)), 0, {"prefer": 0, "other": 0}
+    for tier in ("prefer", "other"):
+        keep = []
+        for rec in sorted(tiers[tier], key=lambda r: (r.get("km") is None, r.get("km") or 0, r.get("published") or "")):
+            fetched += aa_fill(rec, details_cache, fetched < max_details)
+            if rec.pop("no_pv", None):
+                no_pv[tier] += 1
+                note_drop(rec["title"], rec.get("company"), "Jobbörse", "ohne pv/speicher im text")
+            else:
+                keep.append(rec)
+        tiers[tier] = keep
     STATS["jobboerse_details_fetched"] = fetched
-    STATS["jobboerse_demoted_no_industry"] = demoted
+    STATS["jobboerse_demoted_no_industry"] = no_pv["prefer"]
+    STATS["jobboerse_other_no_industry"] = no_pv["other"]
+    STATS["jobboerse_other_with_text"] = sum(1 for r in tiers["other"] if r.get("description"))
     return tiers["prefer"], tiers["other"], jobs
 
 
 def scan_employers(days, details_cache):
-    """Beobachtete Arbeitgeber über die Jobbörse (Suche nach Name)."""
+    """Beobachtete Arbeitgeber über die Jobbörse (Suche nach Name). Stellen ohne ein Wort zu PV oder Speicher im Text (aa_fill)
+    kommen nicht in die Datei: bei Konzernen, Wohnungsunternehmen und Stadtwerken ist das die Mehrheit."""
     out = {}
+    fresh = (NOW - dt.timedelta(days=4)).date().isoformat()  # Titel ohne Rollenwort: nur frische lesen (ältere sind durchgesehen)
     for e in CFG.get("employers", []):
         q = e.get("query") or e["name"]
         match = (e.get("match") or q).lower()
         items, total = aa_search(q, days, max_pages=4)
-        hits = []
+        hits, no_pv = [], 0
         for it in items:
             emp = (it.get("firma") or it.get("arbeitgeber") or "").lower()
             if match in emp:
                 rec = aa_norm(it, f"Компании под наблюдением: {e['name']}")
                 rec["title_tier"] = title_tier(rec["title"])
-                if rec["title_tier"] == "prefer":
-                    c = details_cache.get(rec["refnr"])
-                    if c is None or cut_old(c.get("description")):
-                        new = aa_details(rec["refnr"])
-                        time.sleep(0.5)
-                        if new:
-                            c = new
-                            c["cached_at"] = TODAY
-                            details_cache[rec["refnr"]] = c
-                    if c:
-                        rec.update({k: v for k, v in c.items() if k != "cached_at" and v is not None})
+                if rec["title_tier"] == "prefer" or (rec["title_tier"] == "other" and (
+                        rec["refnr"] in details_cache or (rec.get("published") or "") >= fresh)):
+                    aa_fill(rec, details_cache)
+                if rec.pop("no_pv", None):
+                    no_pv += 1
+                    note_drop(rec["title"], e["name"], "Jobbörse по имени", "ohne pv/speicher im text")
+                    continue
                 hits.append(rec)
         out[e["id"]] = {"name": e["name"], "method": "jobboerse", "query": q, "total_hits": total, "jobs": hits}
+        if no_pv:
+            out[e["id"]]["no_pv"] = no_pv
         time.sleep(0.5)
-    log(f"Arbeitgeber-Suche: {len(out)} Firmen")
+    STATS["employers_no_industry"] = sum(int(v.get("no_pv") or 0) for v in out.values())
+    log(f"Arbeitgeber-Suche: {len(out)} Firmen, ohne PV/Speicher im Text: {STATS['employers_no_industry']}")
     return out
 
 
 # ----------------------------------------------------------------------------- Personio / Recruitee / SmartRecruiters / Workday
 
-def scan_personio_json(e):
-    """Ersatz, wenn die XML-Liste abgeschaltet ist (404): die Karriereseite lädt ihre Liste aus /search.json
-    (ohne Datum und ohne Text — den liest die Morgenaufgabe bei Bedarf über die url)."""
+def scan_personio_json(e, details_cache):
+    """Ersatz, wenn die XML-Liste abgeschaltet ist (404): die Karriereseite lädt ihre Liste aus /search.json (ohne Datum und
+    ohne Text). Den Text der Titel mit Rollenwort liest seit 24.12.2026 der Scanner von der Stellenseite (Cache, 45 Tage)."""
     base = e["feed"].split("/xml")[0]
     d = http_get(f"{base}/search.json", headers={**UA, "Accept": "application/json"})
     if not isinstance(d, list):
@@ -716,16 +739,21 @@ def scan_personio_json(e):
             "title_tier": title_tier(title),
             "found_by": [f"Компании под наблюдением: {e['name']}"],
         }
-        if rec["title_tier"] == "prefer" and strip_html(p.get("description") or ""):
+        if rec["title_tier"] != "drop" and strip_html(p.get("description") or ""):
             rec["description"] = cut(strip_html(p["description"]))
+        elif rec["title_tier"] == "prefer":
+            det = page_details(rec["url"], details_cache) or {}
+            if len(det.get("description") or "") >= MIN_FULL and det.get("text_from") != "body":
+                rec["description"] = cut(det["description"])
+            rec["published"] = det.get("published")
         jobs.append(rec)
     return jobs
 
 
-def scan_personio(e):
+def scan_personio(e, details_cache):
     xml = http_get(e["feed"], headers=UA, as_json=False)
     if xml is None:
-        return scan_personio_json(e)
+        return scan_personio_json(e, details_cache)
     try:
         root = ET.fromstring(xml.encode("utf-8") if isinstance(xml, str) else xml)
     except Exception as ex:  # noqa: BLE001
@@ -761,7 +789,7 @@ def scan_personio(e):
             "title_tier": title_tier(title),
             "found_by": [f"Компании под наблюдением: {e['name']}"],
         }
-        if rec["title_tier"] == "prefer":
+        if rec["title_tier"] != "drop":
             rec["description"] = cut("\n".join(descs))
         jobs.append(rec)
     return jobs
@@ -787,7 +815,7 @@ def scan_recruitee(e):
             "title_tier": title_tier(title),
             "found_by": [f"Компании под наблюдением: {e['name']}"],
         }
-        if rec["title_tier"] == "prefer":
+        if rec["title_tier"] != "drop":
             rec["description"] = cut(strip_html((o.get("description") or "") + "\n" + (o.get("requirements") or "")))
         jobs.append(rec)
     return jobs
@@ -830,7 +858,7 @@ def scan_smartrecruiters(e):
             "title_tier": title_tier(title),
             "found_by": [f"Компании под наблюдением: {e['name']}"],
         }
-        if rec["title_tier"] == "prefer":
+        if rec["title_tier"] != "drop":
             det = http_get(f"{base}/{p.get('id')}", headers=UA)
             if det:
                 secs = ((det.get("jobAd") or {}).get("sections") or {})
@@ -1113,7 +1141,7 @@ def scan_join(e, details_cache):
             if lo or hi:
                 rec["salary"] = {"from": round(lo / 100) if lo else None, "to": round(hi / 100) if hi else None,
                                  "per": it.get("salaryFrequency")}
-        if rec["title_tier"] == "prefer":
+        if rec["title_tier"] != "drop":
             c = details_cache.get(f"join:{jid}")
             if c is None or cut_old(c.get("description")):  # fehlt oder nur gekürzt gespeichert
                 job = (join_page(rec["url"]) or {}).get("job") or {}
@@ -1177,7 +1205,7 @@ def scan_sitemap(e, details_cache):
         rec = {"id": f"sm-{e['id']}-{gid}", "source": "Сайт компании", "company": e["name"], "title": title,
                "location": det.get("location") or "", "published": det.get("published"), "url": url,
                "title_tier": title_tier(title), "found_by": [f"Компании под наблюдением: {e['name']}"]}
-        if rec["title_tier"] == "prefer" and det.get("description"):
+        if rec["title_tier"] != "drop" and det.get("description"):
             rec["description"] = cut(det["description"])
         if e.get("pv_only"):
             rec["_text"] = det.get("description") or ""  # nur für den pv_only-Filter in scan_feeds
@@ -1213,8 +1241,86 @@ def scan_ashby(e):
             "title_tier": title_tier(title),
             "found_by": [f"Компании под наблюдением: {e['name']}"],
         }
-        if rec["title_tier"] == "prefer":
+        if rec["title_tier"] != "drop":
             rec["description"] = cut(j.get("descriptionPlain") or strip_html(j.get("descriptionHtml") or ""))
+        jobs.append(rec)
+    return jobs
+
+
+def scan_rippling(e, details_cache):
+    """Rippling (ats.rippling.com/<board>): öffentliche JSON-Liste der Karriereseite; je Standort ein Eintrag, Titel gleich.
+    Text (role, company) und Datum stehen in den Details je uuid (Cache "rp:<uuid>")."""
+    base = f"https://api.rippling.com/platform/api/ats/v1/board/{e['board']}/jobs"
+    d = page_get(base, as_json=True)
+    if not isinstance(d, list):
+        return None
+    jobs, by_title = [], {}
+    for j in d:
+        if not isinstance(j, dict) or not j.get("uuid"):
+            continue
+        title = clean_title(j.get("name") or "")
+        loc = ((j.get("workLocation") or {}).get("label") or "").strip()
+        if not title or NOT_A_JOB.search(title) or (loc and not in_germany(loc) and not re.search(r"remote", loc, re.I)):
+            continue
+        k = _title_key(title)
+        if k in by_title:  # dieselbe Stelle an einem weiteren Standort
+            by_title[k]["location"] = "; ".join(dict.fromkeys(x for x in (by_title[k]["location"], loc) if x))
+            continue
+        rec = {"id": f"rippling-{j['uuid']}", "source": "Сайт компании", "company": e["name"], "title": title, "location": loc,
+               "department": (j.get("department") or {}).get("label"), "published": None, "url": j.get("url"),
+               "title_tier": title_tier(title), "found_by": [f"Компании под наблюдением: {e['name']}"]}
+        if rec["title_tier"] != "drop":
+            ck = f"rp:{j['uuid']}"
+            c = details_cache.get(ck)
+            if c is None:
+                det = page_get(f"{base}/{j['uuid']}", quiet=True, as_json=True)
+                if isinstance(det, dict):
+                    ds = det.get("description")
+                    parts = [ds] if isinstance(ds, str) else [ds.get(x) for x in ("role", "company")] if isinstance(ds, dict) else []
+                    c = {"description": cut(strip_html(" \n".join(x for x in parts if isinstance(x, str)))),
+                         "published": (det.get("createdOn") or "")[:10] or None, "cached_at": TODAY}
+                    details_cache[ck] = c
+                time.sleep(0.5)
+            if c:
+                rec["published"] = c.get("published")
+                if c.get("description"):
+                    rec["description"] = c["description"]
+        by_title[k] = rec
+        jobs.append(rec)
+    return jobs
+
+
+def scan_teamtailor(e):
+    """Teamtailor (<firma>.teamtailor.com/jobs.rss): alle Stellen mit Text und Ort (tt:location) — nur Deutschland."""
+    t = page_get(f"https://{e['host']}/jobs.rss")
+    if t is None:
+        return None
+    try:
+        root = ET.fromstring(t.encode("utf-8"))
+    except Exception as ex:  # noqa: BLE001
+        err(f"Teamtailor {e['name']}: {ex}")
+        return None
+    ns = {"tt": "https://teamtailor.com/locations"}
+    jobs = []
+    for it in root.iter("item"):
+        title, link = clean_title(it.findtext("title") or ""), (it.findtext("link") or "").strip()
+        locs = [(lo.findtext("tt:city", "", ns) or lo.findtext("tt:name", "", ns) or "", lo.findtext("tt:country", "", ns) or "")
+                for lo in it.iterfind("tt:locations/tt:location", ns)]
+        remote = (it.findtext("remoteStatus") or "").strip().lower() == "fully"
+        de = [c for c, land in locs if land.strip().upper() in GERMANY]
+        if not title or NOT_A_JOB.search(title) or not (de or (remote and not locs)):
+            continue
+        try:
+            pub = dt.datetime.strptime((it.findtext("pubDate") or "")[:16].strip(), "%a, %d %b %Y").date().isoformat()
+        except Exception:  # noqa: BLE001
+            pub = None
+        m = re.search(r"/jobs/(\d+)", link)
+        rec = {"id": f"tt-{e['id']}-{m.group(1) if m else hashlib.sha1(link.encode('utf-8')).hexdigest()[:12]}", "source": "Сайт компании",
+               "company": e["name"], "title": title, "location": ", ".join(dict.fromkeys(x for x in de if x)), "remote": remote,
+               "published": pub, "url": link, "title_tier": title_tier(title), "found_by": [f"Компании под наблюдением: {e['name']}"]}
+        text = strip_html(it.findtext("description") or "")
+        if rec["title_tier"] != "drop" and text:
+            rec["description"] = cut(text)
         jobs.append(rec)
     return jobs
 
@@ -1452,7 +1558,7 @@ def scan_page(e, details_cache):
                "location": det.get("location") or loc or "", "published": det.get("published"), "url": f["url"],
                "title_tier": title_tier(title), "found_by": [f"Компании под наблюдением: {e['name']}"]}
         text = det.get("description") or ""
-        if rec["title_tier"] == "prefer" and text:
+        if rec["title_tier"] != "drop" and text:
             rec["description"] = cut(text)
         if det.get("text_from") in ("none", "body"):
             UNSURE.add(rec["id"])
@@ -1460,6 +1566,44 @@ def scan_page(e, details_cache):
             rec["_text"] = text if det.get("text_from") not in ("none", "body") else ""
         jobs.append(rec)
     return jobs
+
+
+NO_JOBS_TXT = re.compile(r"\bkeine\s+(?:\w+\s+){0,2}(?:Stellen(?:angebote|anzeigen|ausschreibungen)?|Jobs|Vakanzen|Positionen)\b|"
+                         r"\bno\s+(?:\w+\s+){0,2}(?:positions|jobs|vacancies|openings)\b", re.I)
+
+
+def page_empty_why(e, details_cache):
+    """Eine Karriereseite, die Stellen zeigte, zeigt keine mehr — warum? ("moved", Adresse): sie leitet auf eine andere Adresse
+    um (Q CELLS, Dezember 2026); ("none", ""): gerade ist nichts ausgeschrieben — die bekannten Stellenseiten sind gelöscht
+    oder die Seite sagt es selbst (Energiekontor, BESSr); ("changed", ""): bekannte Stellenseiten leben noch, nur die Liste
+    zeigt sie nicht mehr — neuer Aufbau; ("unknown", ""). Nur "none" ist kein Grund zur Warnung."""
+    def get(u):
+        try:
+            return requests.get(u, headers=PAGE_UA, timeout=30)
+        except Exception:  # noqa: BLE001
+            return None
+    r = get(e["url"])
+    if r is None or r.status_code != 200:
+        return "unknown", ""
+    a, b = urlparse(e["url"]), urlparse(r.url)
+    if (a.netloc.lower().removeprefix("www."), a.path.strip("/")) != (b.netloc.lower().removeprefix("www."), b.path.strip("/")):
+        return "moved", r.url
+    link = re.compile(e.get("link") or r"^$", re.I)
+    known = sorted((k[3:] for k in details_cache if k.startswith("pg:") and link.search(k[3:])),
+                   key=lambda u: details_cache[f"pg:{u}"].get("cached_at") or "", reverse=True)[:4]
+    gone = alive = 0
+    for u in known:
+        x = get(u)
+        time.sleep(0.5)
+        if x is not None and (x.status_code in (404, 410) or (x.status_code == 200 and not link.search(x.url))):
+            gone += 1
+        elif x is not None and x.status_code == 200:
+            alive += 1
+    if gone and gone >= alive:
+        return "none", ""
+    if alive:
+        return "changed", ""
+    return ("none" if NO_JOBS_TXT.search(strip_html(r.text)) else "unknown"), ""
 
 
 def scan_dvinci(e):
@@ -1490,7 +1634,7 @@ def scan_dvinci(e):
                "location": ", ".join(x for x in locs if x), "published": (p.get("startDate") or "")[:10] or None,
                "url": p.get("jobPublicationURL") or f"https://{host}/de/jobs/{p.get('id')}",
                "title_tier": title_tier(title), "found_by": [f"Компании под наблюдением: {e['name']}"]}
-        if rec["title_tier"] == "prefer" and text:
+        if rec["title_tier"] != "drop" and text:
             rec["description"] = cut(text)
         if e.get("pv_only"):
             rec["_text"] = text
@@ -1515,7 +1659,7 @@ def scan_workable(e):
                "location": ", ".join(x for x in (j.get("city"), j.get("country")) if x), "remote": bool(j.get("telecommuting")),
                "published": j.get("published_on") or j.get("created_at"), "url": j.get("url") or j.get("shortlink"),
                "title_tier": title_tier(title), "found_by": [f"Компании под наблюдением: {e['name']}"]}
-        if rec["title_tier"] == "prefer":
+        if rec["title_tier"] != "drop":
             det = page_get(f"https://apply.workable.com/api/v2/accounts/{acc}/jobs/{j.get('shortcode')}", quiet=True, as_json=True)
             if isinstance(det, dict):
                 rec["description"] = cut(strip_html(f"{det.get('description') or ''} {det.get('requirements') or ''} {det.get('benefits') or ''}"))
@@ -1540,7 +1684,7 @@ def scan_greenhouse(e):
         rec = {"id": f"gh-{e['board']}-{j.get('id')}", "source": "Сайт компании", "company": e["name"], "title": title,
                "location": loc, "published": (j.get("updated_at") or "")[:10] or None, "url": j.get("absolute_url"),
                "title_tier": title_tier(title), "found_by": [f"Компании под наблюдением: {e['name']}"]}
-        if rec["title_tier"] == "prefer":
+        if rec["title_tier"] != "drop":
             rec["description"] = cut(strip_html(html.unescape(j.get("content") or "")))
         jobs.append(rec)
     return jobs
@@ -1573,7 +1717,7 @@ def scan_rss(e):
         rec = {"id": f"rss-{e['id']}-{m.group(1) if m else hashlib.sha1(link.encode('utf-8')).hexdigest()[:12]}", "source": "Сайт компании",
                "company": e["name"], "title": title, "location": "", "published": pub, "url": link,
                "title_tier": title_tier(title), "found_by": [f"Компании под наблюдением: {e['name']}"]}
-        if rec["title_tier"] == "prefer" and len(text) > 200:
+        if rec["title_tier"] != "drop" and len(text) > 200:
             rec["description"] = cut(text)
         UNSURE.add(rec["id"])  # RSS gibt oft nur den Anfang der Anzeige
         if e.get("pv_only"):
@@ -1617,7 +1761,7 @@ def scan_jsonlist(e):
         rec = {"id": f"js-{e['id']}-{jid}", "source": "Сайт компании", "company": e["name"], "title": title, "location": "",
                "published": str(_jget(it, f.get("date", "")) or "")[:10] or None, "url": url,
                "title_tier": title_tier(title), "found_by": [f"Компании под наблюдением: {e['name']}"]}
-        if rec["title_tier"] == "prefer" and text:
+        if rec["title_tier"] != "drop" and text:
             rec["description"] = cut(text)
         UNSURE.add(rec["id"])  # eigene JSON-Liste: welche Felder die ganze Anzeige tragen, ist je Firma verschieden
         if e.get("pv_only"):
@@ -1642,11 +1786,13 @@ def _scan_feeds(details_cache):
     out = {}
     # JOIN zuerst: bei Firmen mit zwei Systemen (ju:niz: JOIN und Personio) bleiben die JOIN-ids (wie seen in der
     # Tabelle); vom zweiten System kommen nur Stellen mit neuem Titel dazu.
-    kinds = (("join", lambda e: scan_join(e, details_cache)), ("ashby", scan_ashby), ("personio", scan_personio),
+    kinds = (("join", lambda e: scan_join(e, details_cache)), ("ashby", scan_ashby),
+             ("personio", lambda e: scan_personio(e, details_cache)),
              ("recruitee", scan_recruitee), ("smartrecruiters", scan_smartrecruiters),
              ("workday", lambda e: scan_workday(e, details_cache)),
              ("sitemap", lambda e: scan_sitemap(e, details_cache)), ("dvinci", scan_dvinci), ("workable", scan_workable),
-             ("greenhouse", scan_greenhouse), ("rss", scan_rss), ("jsonlist", scan_jsonlist),
+             ("greenhouse", scan_greenhouse), ("rippling", lambda e: scan_rippling(e, details_cache)),
+             ("teamtailor", scan_teamtailor), ("rss", scan_rss), ("jsonlist", scan_jsonlist),
              ("page", lambda e: scan_page(e, details_cache)))
     counts = {}
     later = []  # Workday-Firmen, die im ersten Durchgang gedrosselt wurden (429)
@@ -1671,6 +1817,8 @@ def _scan_feeds(details_cache):
         entry = out.setdefault(e["id"], {"name": e["name"], "method": kind, "jobs": []})
         if jobs is None:
             entry["error"] = (entry.get("error") or "") + f"{kind} не открылся; "
+            if any(u in GONE for u in (e.get("feed"), e.get("api"), e.get("url"), f"https://join.com/companies/{e.get('slug')}")):
+                STATS.setdefault("feeds_gone", []).append(e["id"])
         else:
             if entry["method"] != kind:  # zweites System derselben Firma: Dubletten nach Titel weglassen
                 have = {_title_key(j.get("title")) for j in entry["jobs"]}
@@ -1889,14 +2037,14 @@ def li_fill_texts(recs, details_cache, det, pace=(1.5, 3.5)):
 def li_retry(pending, details_cache, det):
     """Spätere Leserunden für abgewiesene LinkedIn-Seiten: warten (pause_s seit der letzten Abweisung), dann langsamer
     noch einmal lesen — höchstens rounds Runden und max_s Sekunden (config jobspy.linkedin_retry); nicht mehr, wenn der
-    ganze Lauf schon länger als 25 Minuten dauert. Rückgabe: Stellen, die auch danach ohne Text bleiben."""
+    ganze Lauf schon länger als max_run_min dauert. Rückgabe: Stellen, die auch danach ohne Text bleiben."""
     cfg = (CFG.get("jobspy") or {}).get("linkedin_retry") or {}
     rounds, pause, max_s = int(cfg.get("rounds", 3)), float(cfg.get("pause_s", 90)), float(cfg.get("max_s", 480))
     t0 = time.time()
     for _ in range(rounds):
         pending = [r for r in pending if not r.get("description") and not r.get("_drop")]
         wait = max(0.0, pause - (time.time() - LI["t_fail"]))
-        if not pending or time.time() - t0 + wait > max_s or time.time() - START > 25 * 60:
+        if not pending or time.time() - t0 + wait > max_s or time.time() - START > MAX_RUN_S:
             break
         time.sleep(wait)
         det["retry_rounds"] += 1
@@ -1904,6 +2052,72 @@ def li_retry(pending, details_cache, det):
         pending = li_fill_texts(pending, details_cache, det, pace=(3.0, 5.0))
         det["retry_read"] += det["read"] - before
     return [r for r in pending if not r.get("description") and not r.get("_drop")]
+
+
+MAX_RUN_S = float(CFG.get("max_run_min", 35)) * 60  # danach keine Warterunden mehr (die Morgenaufgabe beginnt um 10:53)
+
+
+def site_error(df, site):
+    """python-jobspy (ab 1.5) wirft bei einer abgewiesenen Suche nicht, sondern vermerkt den Fehler am Ergebnis (attrs) und
+    gibt zurück, was es bis dahin hatte — oft nichts. Bis 24.12.2026 blieb das unbemerkt: LinkedIn wies je Lauf 15–38
+    Suchseiten mit 429 ab, und deren Stellen fehlten ohne Fehler und ohne Warnung. '' — kein Fehler."""
+    try:
+        return str((df.attrs.get("errors") or {}).get(site) or "")
+    except Exception:  # noqa: BLE001
+        return ""
+
+
+def li_searches(search, plan, st):
+    """Alle LinkedIn-Suchen, abgewiesene später noch einmal. search(q, offset, want) → (Zeilen, Fehlertext); plan: Suchen q mit
+    q["tag"] und q["want"]. LinkedIn begrenzt die Zahl der Abrufe je Minute: abgewiesene Suchen (429) bleiben offen und werden
+    nach einer Pause (config jobspy.search_retry: pause_s) dort fortgesetzt, wo sie abbrachen — zuerst die ganz leeren;
+    höchstens rounds Runden und max_s Sekunden, nach zwei Abweisungen in Folge endet die Runde. Ausgewichen wird nicht."""
+    cfg = (CFG.get("jobspy") or {}).get("search_retry") or {}
+    rounds, pause, max_s = int(cfg.get("rounds", 4)), float(cfg.get("pause_s", 75)), float(cfg.get("max_s", 540))
+    lo, hi = cfg.get("gap_s") or (4, 7)
+    st.update({"planned": len(plan), "refused": 0, "rounds": 0, "recovered": 0, "rows": 0, "rows_late": 0})
+    pages = lambda n: -(-n // 10) * 10  # noqa: E731 — LinkedIn gibt 10 Karten je Seite; einzelne fallen als Dublette weg
+
+    def one(q, late):
+        n, e = search(q, q.get("offset", 0), q["want"])
+        st["rows"] += n
+        if late:
+            st["rows_late"] += n
+        if e:
+            q["offset"], q["want"] = q.get("offset", 0) + pages(n), q["want"] - n
+            LI["t_fail"] = time.time()
+        return bool(e) and q["want"] > 0
+
+    todo = []
+    for q in plan:
+        if one(q, False):
+            todo.append(q)
+            time.sleep(12)
+        else:
+            time.sleep(random.uniform(lo, hi))
+    st["refused"], t0 = len(todo), time.time()
+    while todo and st["rounds"] < rounds:
+        wait = max(0.0, pause - (time.time() - LI["t_fail"]))
+        if time.time() - t0 + wait > max_s or time.time() - START + wait > MAX_RUN_S:
+            break
+        time.sleep(wait)
+        st["rounds"] += 1
+        rest, in_row = [], 0
+        for q in sorted(todo, key=lambda q: q.get("offset", 0)):
+            if in_row >= 2 or time.time() - t0 > max_s:
+                rest.append(q)
+            elif one(q, True):
+                rest.append(q)
+                in_row += 1
+                time.sleep(12)
+            else:
+                in_row = 0
+                st["recovered"] += 1
+                time.sleep(random.uniform(lo, hi))
+        todo = rest
+    st["open"] = [q["tag"] for q in todo]
+    st["open_empty"] = sum(1 for q in todo if not q.get("offset"))
+    log(f"LinkedIn-Suchen: {st}")
 
 
 def scan_jobspy(details_cache=None):
@@ -1927,24 +2141,31 @@ def scan_jobspy(details_cache=None):
     plan = [(site, term, None) for term in cfg.get("terms", []) for site in cfg.get("sites", ["indeed", "linkedin"])]
     plan += [("linkedin", term, reg) for term in reg.get("terms", [])]
     reg_st = {"searches": 0, "raw": 0, "kept": 0, "beifang": 0}
-    for site, term, r in plan:
-        tag = f"{site} {r.get('label', 'regional')}: {term}" if r else f"{site}: {term}"
-        kw = dict(site_name=[site], search_term=term,
+    todo = [{"site": site, "term": term, "r": r, "want": int((r or cfg).get("results_wanted", 40)),
+             "tag": f"{site} {r.get('label', 'regional')}: {term}" if r else f"{site}: {term}"} for site, term, r in plan]
+    reg_st["searches"] = sum(1 for q in todo if q["r"])
+
+    def search(q, offset, want):
+        site, r = q["site"], q["r"]
+        kw = dict(site_name=[site], search_term=q["term"],
                   location=(r or {}).get("location") or (cfg.get("locations") or {}).get(site) or cfg.get("location", "Deutschland"),
                   country_indeed=cfg.get("country_indeed", "germany"), hours_old=int((r or cfg).get("hours_old", 24)),
-                  results_wanted=int((r or cfg).get("results_wanted", 40)), linkedin_fetch_description=False,
-                  description_format="markdown", verbose=0)
+                  results_wanted=want, linkedin_fetch_description=False, description_format="markdown", verbose=0)
+        if offset:
+            kw["offset"] = offset
         if r and r.get("distance") is not None:
             kw["distance"] = int(r["distance"])  # Meilen
-        if r:
-            reg_st["searches"] += 1
         try:
             df = scrape_jobs(**kw)
         except Exception as ex:  # noqa: BLE001
-            err(f"jobspy {tag}: {str(ex)[:120]}")
-            continue
-        if df is None or len(df) == 0:
-            continue
+            err(f"jobspy {q['tag']}: {str(ex)[:120]}")
+            return 0, ""
+        if df is None:
+            return 0, ""
+        take(df, site, r, q["tag"])
+        return len(df), site_error(df, site)
+
+    def take(df, site, r, tag):
         src = {"indeed": "Indeed", "linkedin": "LinkedIn"}.get(site, site)
         for _, row in df.iterrows():
             url = str(row.get("job_url") or "")
@@ -1986,7 +2207,9 @@ def scan_jobspy(details_cache=None):
             if r:
                 reg_st["kept"] += 1
                 out[url]["_strict"] = True
-        time.sleep(2)
+
+    search_st = {}
+    li_searches(search, todo, search_st)
     recs = list(out.values())
     det = li_det()
     for rec in recs:
@@ -1996,7 +2219,7 @@ def scan_jobspy(details_cache=None):
     # erste Leserunde; was LinkedIn abweist, liest boards_jobspy nach den übrigen Suchen noch einmal (li_retry)
     LI["pending"] = li_fill_texts(recs, details_cache, det)
     LI["det"] = det
-    STATS["jobspy"] = {"abroad_dropped": abroad, "regional": reg_st}
+    STATS["jobspy"] = {"abroad_dropped": abroad, "regional": reg_st, "searches": search_st}
     return recs
 
 
@@ -2039,20 +2262,26 @@ def scan_fallback(details_cache):
         jobs, c, ok = {}, {"indeed": 0, "linkedin": 0, "kept": 0}, False
         for site in cfg.get("sites", ["indeed", "linkedin"]):
             df = None
-            for attempt in (1, 2):  # LinkedIn antwortet auf eine Suche manchmal leer: einmal wiederholen
+            for attempt in (1, 2):  # LinkedIn antwortet auf eine Suche manchmal leer oder weist sie ab (429): einmal wiederholen
+                refused = ""
                 try:
                     df = scrape_jobs(site_name=[site], search_term=query, location="Germany" if site == "linkedin" else "Deutschland",
                                      country_indeed="germany", hours_old=int(cfg.get("hours_old", 168)),
                                      results_wanted=int(cfg.get("results_wanted", 30)), linkedin_fetch_description=False,
                                      description_format="markdown", verbose=0)
-                    ok = True
+                    refused = site_error(df, site)
+                    ok = ok or not refused or bool(len(df))
                 except Exception as ex:  # noqa: BLE001
                     df = None
                     if attempt == 2:
                         err(f"Ersatzsuche {site} «{query}»: {str(ex)[:120]}")
+                if refused:
+                    LI["t_fail"] = time.time()
+                    if attempt == 2 and not len(df):
+                        c["refused"] = c.get("refused", []) + [site]
                 if (df is not None and len(df)) or site != "linkedin" or attempt == 2:
                     break
-                time.sleep(15)
+                time.sleep(45 if refused else 15)
             for _, row in (df.iterrows() if df is not None and len(df) else []):
                 url, company = str(row.get("job_url") or ""), str(row.get("company") or "")
                 loc = row.get("location")
@@ -2105,7 +2334,7 @@ def fallback_jobs(cid):
         if fb.get("pv_only") and not (PV_ONLY.search(j.get("title") or "") or len(PV_ONLY.findall(text)) >= 2):
             continue
         j.pop("description", None)
-        if j["title_tier"] == "prefer" and text:
+        if j["title_tier"] != "drop" and text:
             j["description"] = cut(text)
         out.append(j)
     return out
@@ -2163,13 +2392,18 @@ def scan_indeed(details_cache=None):
             kw["distance"] = int(r["distance"])  # Meilen
         if r:
             st["regional"]["searches"] += 1
-        try:
-            df = scrape_jobs(**kw)
-        except Exception as ex:  # noqa: BLE001
+        for attempt in (1, 2):
+            try:
+                df = scrape_jobs(**kw)
+                bad = site_error(df, "indeed")
+            except Exception as ex:  # noqa: BLE001
+                df, bad = None, str(ex)
+            if not bad:
+                break
+            time.sleep(8 if attempt == 1 else 3)
+        if bad:  # auch der zweite Versuch: was vor dem Fehler kam, wird trotzdem genommen
             st["failed"] += 1
-            err(f"jobspy {tag}: {str(ex)[:120]}")
-            time.sleep(3)
-            continue
+            err(f"jobspy {tag}: {bad[:120]}")
         for _, row in (df.iterrows() if df is not None and len(df) else []):
             url = str(row.get("job_url") or "")
             if not url or url in gone:
@@ -2399,6 +2633,95 @@ def scan_xing(details_cache):
     return out
 
 
+# ----------------------------------------------------------------------------- rejobs.org
+
+RJ_BASE = "https://rejobs.org/de/erneuerbare-energien-jobs/"
+RJ_ROW = re.compile(r'<article class="job-row[^"]*"[^>]*>(.*?)</article>', re.S)
+RJ_LINK = re.compile(r'<a href="(https://rejobs\.org/de/[^"]*?/(\d+)-[^"]*)"[^>]*class="job-title"[^>]*>(.*?)</a>', re.S)
+
+
+def rj_date(txt):
+    """«heute», «gestern», «6 T.», «3 Std.», «2 Wo.», «1 Mon.» → ISO-Datum; None, wenn nicht erkannt."""
+    t = (txt or "").strip().lower()
+    if t.startswith(("heute", "neu")) or re.match(r"\d+\s*(?:std|min|h)\b", t):
+        return TODAY
+    m = re.match(r"(\d+)\s*(t|w|m)", t)
+    if not m and not t.startswith("gestern"):
+        return None
+    days = int(m.group(1)) * {"t": 1, "w": 7, "m": 30}[m.group(2)] if m else 1
+    return (NOW - dt.timedelta(days=days)).date().isoformat()
+
+
+def scan_rejobs(details_cache):
+    """rejobs.org: die erste Seite je Rubrik (neueste zuerst, 15 Stellen) und für neue Treffer die Stellenseite (JSON-LD,
+    Cache "rj:<Adresse>"). Nur Adressen ohne Parameter: Seiten mit «?…» (Blättern, Filter) weist der Schutz der Seite ab, und
+    der wird nicht umgangen. Bis 24.12.2026 las die Morgenaufgabe zwei Rubriken per WebFetch und bekam meist alte Kopien."""
+    cfg = CFG.get("rejobs") or {}
+    if not cfg.get("enabled", True) or not cfg.get("categories"):
+        return []
+    oldest = (NOW - dt.timedelta(days=int(cfg.get("max_age_days", 10)))).date().isoformat()
+    st = {"pages": 0, "refused": 0, "rows": 0, "old_dropped": 0, "abroad_dropped": 0, "title_dropped": 0,
+          "no_pv_bess_dropped": 0, "details_read": 0, "kept": 0}
+    STATS["rejobs"] = st
+    found = {}
+    for cat in cfg["categories"]:
+        t = page_get(RJ_BASE + cat, quiet=True)
+        st["pages"] += 1
+        if not t:
+            st["refused"] += 1
+            if st["refused"] >= 2 and not found:
+                break  # die Seite weist den Server heute ab
+            time.sleep(5)
+            continue
+        for row in RJ_ROW.findall(t):
+            m = RJ_LINK.search(row)
+            if not m:
+                continue
+            if m.group(2) in found:
+                found[m.group(2)]["found_by"].append(f"rejobs.org: {cat}")
+                continue
+            co = re.search(r'/arbeitgeber/[^"]*"[^>]*>(.*?)</a>', row, re.S)
+            land = re.search(r'class="fi fi-([a-z]{2})"', row)
+            loc = re.search(r'<i class="fi fi-[^>]*></i>.*?<span class="hidden md:inline">([^<]+)</span>', row, re.S)
+            age = re.findall(r'<div class="text-13[^"]*">([^<]+)</div>', row)
+            found[m.group(2)] = {"url": m.group(1), "title": clean_title(strip_html(m.group(3))), "company": strip_html(co.group(1)) if co else "",
+                                 "land": land.group(1) if land else "", "location": strip_html(loc.group(1)) if loc else "",
+                                 "published": rj_date(age[-1]) if age else None, "found_by": [f"rejobs.org: {cat}"]}
+        time.sleep(random.uniform(1.5, 3))
+    st["rows"] = len(found)
+    out = []
+    for rid, r in found.items():
+        if r["published"] and r["published"] < oldest:
+            st["old_dropped"] += 1
+            continue
+        if r["land"] and r["land"] != "de":
+            st["abroad_dropped"] += 1
+            continue
+        tier = title_tier(r["title"])
+        if tier == "drop":
+            st["title_dropped"] += 1
+            note_drop(r["title"], r["company"], "rejobs.org")
+            continue
+        det = details_cache.get(f"rj:{r['url']}")
+        if det is None and st["details_read"] < int(cfg.get("max_details", 40)):
+            det = xing_details(page_get(r["url"], quiet=True))
+            st["details_read"] += 1
+            if det:
+                details_cache[f"rj:{r['url']}"] = det
+            time.sleep(random.uniform(1.5, 3))
+        det = det or {}
+        text = det.get("description") or ""
+        if text and not INDUSTRY_STRICT.search(f"{r['title']} {r['company']} {text}"):
+            st["no_pv_bess_dropped"] += 1
+            continue
+        out.append({"id": f"rejobs-{rid}", "source": "rejobs.org", "title": r["title"], "company": r["company"] or det.get("company") or "",
+                    "location": det.get("location") or r["location"], "published": det.get("published") or r["published"], "url": r["url"],
+                    "title_tier": tier, "description": cut(text) if text else None, "found_by": r["found_by"]})
+    st["kept"] = len(out)
+    log(f"rejobs.org: {st}")
+    return out
+
+
 # ----------------------------------------------------------------------------- SerpApi (Google for Jobs)
 
 SERP_AGG = re.compile(r"linkedin\.|indeed\.|stepstone\.|xing\.|glassdoor\.|kununu\.|jooble|jobijoba|adzuna|talent\.com|jobrapido|neuvoo|kimeta|careerjet|monster\.|jobware|joblift|bebee|trabajo\.org|kleinanzeigen|hokify|heyjobs|joblocal|studysmarter|learn4good|simplyhired|jobleads|jobtensor|womenforhire|salutemyjob|mygermanjobs|job\.fish|stellenanzeigen\.de|stellenonline|jobvector|yourfirm|jobs\.de|jobbörse|jobboerse|meinestadt|regio-jobanzeiger|rejobs|greenjobs|eejobs|solarjob|energiejobs|whatjobs|jobisjob|jobs\.ch|arbeitsagentur|ebay|facebook|google\.com|stevenagefc|jobijoba|jobsora|jooble|expertini|de\.jobted|jobted|ziprecruiter|grabjobs|workwise|campusjaeger|absolventa|gigajob|jobsuche", re.I)
@@ -2475,9 +2798,50 @@ def board_key(b):
     return i
 
 
+def serp_boost(left, normal, cfg):
+    """2 — heute doppelt so viele Suchen, 1 — Normaltakt. SerpApi füllt das Monatskontingent am renewal_day auf (05.12.2026:
+    276 → 511). Doppelt gesucht wird, solange danach bis zu diesem Tag noch der Normaltakt gedeckt ist. Bis 24.12.2026 galt
+    eine feste Grenze (boost_above: ein voller Monat im Normaltakt) — so blieben 250 Suchen für immer liegen, und seit 22.12.
+    kam nur noch die halbe Zahl der Google-Jobs-Stellen."""
+    if left is None:
+        return 1
+    rd = int(cfg.get("renewal_day") or 0)
+    if not 1 <= rd <= 28:
+        return 2 if int(left) > int(cfg.get("boost_above", 400)) else 1
+    return 2 if int(left) - int(cfg.get("reserve", 10)) - normal * serp_days(rd) >= normal else 1
+
+
+def serp_days(rd):
+    """Läufe von heute bis zum Tag vor der nächsten Auffüllung (am Auffülltag selbst: bis zur übernächsten)."""
+    d = NOW.date() + dt.timedelta(days=1)
+    while d.day != rd:
+        d += dt.timedelta(days=1)
+    return (d - NOW.date()).days
+
+
+def serp_pick(p, n, yld):
+    """n Abfragen eines Durchgangs, die ertragreichsten zuerst: neue Stellen je Lauf (serp-log.json → yield) × Tage seit dem
+    letzten Lauf (höchstens 5 — der Filter «Letzte 3 Tage» lässt Älteres weg). Was 14 Tage nicht lief, kommt auf jeden Fall
+    dran: so bleibt jede Abfrage in der Runde und kann sich verbessern."""
+    lab = p.get("label") or ""
+
+    def prio(iq):
+        y = yld.get(f"Google Jobs {lab}: {iq[1]}" if lab else f"Google Jobs: {iq[1]}") or {}
+        try:
+            days = (NOW.date() - dt.date.fromisoformat(y.get("last") or "")).days
+        except ValueError:
+            days = 99
+        if days >= 14:
+            return (1, days, -iq[0])
+        return (0, (y.get("new", 0) + 1) / (y.get("runs", 0) + 1) * min(max(days, 0), 5), -iq[0])
+    return [q for _, q in sorted(enumerate(p.get("queries") or []), key=prio, reverse=True)[:n]]
+
+
 def scan_serpapi():
-    """Google for Jobs über SerpApi (Free-Plan: 250 Suchen/Monat). Pro Tag höchstens `per_day` Suchen,
-    höchstens einmal am Tag (Pushes lösen den Workflow mehrfach aus), Abfragen rotieren über die Tage."""
+    """Google for Jobs über SerpApi (Free-Plan: 250 Suchen/Monat). Pro Tag höchstens `per_day` Suchen (serp_boost: solange das
+    Guthaben reicht, doppelt so viele), höchstens einmal am Tag (Pushes lösen den Workflow mehrfach aus) und nicht vor
+    not_before (Berlin): ein nächtlicher Lauf verbrauchte sonst die Suchen des Tages, bevor die Stellen vom Morgen da sind —
+    er nimmt die letzten Ergebnisse. Welche Abfragen heute laufen: serp_pick."""
     cfg = CFG.get("serpapi") or {}
     key = os.environ.get("SERPAPI_KEY", "").strip()
     state = load_json("serp-log.json", {})
@@ -2489,10 +2853,17 @@ def scan_serpapi():
         log("SerpApi: kein Schlüssel (Secret SERPAPI_KEY) – übersprungen")
         return []
     cache = load_json("serp-results.json", {})
-    if state.get("last_date") == TODAY and not os.environ.get("SERPAPI_FORCE"):
-        if cache.get("date") == TODAY and isinstance(cache.get("items"), list):
-            log(f"SerpApi: heute schon gelaufen ({state.get('used_today')} Suchen) – {len(cache['items'])} Treffer aus dem Tages-Cache")
-            st.update({"skipped": "already today", "left": state.get("left"), "results": len(cache["items"]), "from_cache": True})
+    done = state.get("last_date") == TODAY
+    early = not done and (NOW + _berlin_offset(NOW)).strftime("%H:%M") < str(cfg.get("not_before", "09:30"))
+    if (done or early) and not os.environ.get("SERPAPI_FORCE"):
+        if early and not isinstance(cache.get("items"), list):
+            log("SerpApi: vor der Zeit und keine früheren Ergebnisse – übersprungen")
+            st.update({"skipped": "early", "from_cache": True})
+            return []
+        if (early or cache.get("date") == TODAY) and isinstance(cache.get("items"), list):
+            log(f"SerpApi: {'vor der Zeit' if early else 'heute schon gelaufen'} ({state.get('used_today')} Suchen am {state.get('last_date')}) – {len(cache['items'])} Treffer aus dem Cache")
+            st.update({"skipped": "early" if early else "already today", "left": state.get("left"), "results": len(cache["items"]), "from_cache": True,
+                       "used_today": int(state.get("used_today") or 0)})
             for r in cache["items"]:  # der Tages-Cache hält den ganzen Text: für today.json wieder kürzen
                 if isinstance(r, dict) and r.get("description"):
                     r["description"] = cut(r["description"])
@@ -2515,22 +2886,15 @@ def scan_serpapi():
         state.update({"last_date": TODAY, "used_today": 0, "left": left})
         save_json("serp-log.json", state)
         return []
-    # Suchläufe: bundesweit und lokal (Stuttgart + Umkreis), Abfragen rotieren tageweise;
-    # solange das Guthaben über boost_above liegt, doppelt so viele pro Tag; boost_above = 31 Tage × per_day + Reserve,
-    # damit auch ohne Aufstockung ein voller Monat im Normaltakt gedeckt bleibt
+    # Suchläufe: bundesweit und lokal (Stuttgart + Umkreis)
     passes = cfg.get("passes") or [{"label": "", "location": cfg.get("location"), "queries": cfg.get("queries") or [], "per_day": int(cfg.get("per_day", 7))}]
-    boost = 2 if (left is not None and int(left) > int(cfg.get("boost_above", 400))) else 1
+    normal = sum(min(len(p.get("queries") or []), int(p.get("per_day", 5))) for p in passes)
+    boost = serp_boost(left, normal, cfg)
     budget = (int(left) - reserve) if left is not None else 10 ** 6
-    doy = NOW.timetuple().tm_yday
     plan = []  # (label, location, lrad, query)
     for p in passes:
-        qs = p.get("queries") or []
-        n = min(len(qs), int(p.get("per_day", 5)) * boost)
-        if not qs or n <= 0:
-            continue
-        start = (doy * n) % len(qs)
-        for i in range(n):
-            plan.append((p.get("label") or "", p.get("location"), p.get("lrad"), qs[(start + i) % len(qs)]))
+        n = min(len(p.get("queries") or []), int(p.get("per_day", 5)) * boost)
+        plan += [(p.get("label") or "", p.get("location"), p.get("lrad"), q) for q in serp_pick(p, n, state.get("yield") or {})]
     plan = plan[:max(0, budget)]
     if not plan:
         return []
@@ -2738,9 +3102,15 @@ def write_dropped():
     STATS["dropped"] = {"total": len(uniq), "disputed": len(disputed), "soft": sum(1 for d in disputed if d["soft"])}
 
 
+# Weihnachten bis Dreikönig wird kaum ausgeschrieben: dort zählt nur ein fast völliger Ausfall als Warnung
+QUIET_DAYS = (NOW.month, NOW.day) >= (12, 24) or (NOW.month, NOW.day) <= (1, 6)
+FRESH_BOARDS = ("LinkedIn", "Indeed", "XING", "Google Jobs", "eejobs.de", "greenjobs.de", "rejobs.org")  # nur Stellen der letzten Tage
+
+
 def health(prefer, boards, minutes):
-    """Zähler je Quelle (data/history.json, 21 Tage) und Warnungen für die Zusammenfassung der Morgenaufgabe:
-    Quelle ausgefallen, unvollständig oder deutlich unter ihrem üblichen Wert."""
+    """Zähler je Quelle (data/history.json, 21 Tage) und Warnungen für die Zusammenfassung der Morgenaufgabe: Quelle
+    ausgefallen, unvollständig oder deutlich unter ihrem üblichen Wert. Verglichen wird mit dem Median der letzten 14 Tage und
+    mit demselben Wochentag (Indeed zeigt 48 Stunden: montags sind es immer ≈ 10 statt 70), Google Jobs je Suche."""
     counts = {"Jobbörse": int(STATS.get("jobboerse_unique") or 0), "кандидаты Jobbörse": len(prefer)}
     for k, v in ((STATS.get("feeds") or {}).get("jobs") or {}).items():
         counts[f"ленты {k}"] = int(v)
@@ -2748,9 +3118,11 @@ def health(prefer, boards, minutes):
         counts[src] = 0
     for b in boards:
         counts[b.get("source")] = counts.get(b.get("source"), 0) + 1
+    serp = int((STATS.get("serpapi") or {}).get("used_today") or 0)
     hist = [h for h in load_json("history.json", []) if isinstance(h, dict)]
     prev = [h for h in hist if h.get("date") != TODAY][-14:]
     alerts = []
+    ddmm = lambda d: f"{d[8:10]}.{d[5:7]}"  # noqa: E731
     if not counts["Jobbörse"]:
         alerts.append("Jobbörse не ответила")
     for e in ERRORS:
@@ -2763,12 +3135,20 @@ def health(prefer, boards, minutes):
     join_blank = sum(1 for e in ERRORS if e.startswith("JOIN") and "Seitendaten nicht gefunden" in e)
     if join_blank >= 3:
         alerts.append(f"JOIN: на {join_blank} страницах нет данных — у сайта сменилась вёрстка, поправить join_page в scan.py")
+    if STATS.get("pages_moved"):
+        alerts.append("страница вакансий переехала (поправить адрес в config.json): " + ", ".join(STATS["pages_moved"][:6]))
     if STATS.get("pages_went_empty"):
         alerts.append("страницы вакансий вдруг пусты (проверить разметку): " + ", ".join(STATS["pages_went_empty"][:6]))
     wd_ids = set((STATS.get("workday") or {}).get("failed_ids") or [])  # eigene Warnung weiter unten
     failed = [f for f in (STATS.get("feeds") or {}).get("failed") or [] if f not in wd_ids]
     if failed:
-        alerts.append("ленты компаний не загрузились: " + ", ".join(failed[:6]) + (f" и ещё {len(failed) - 6}" if len(failed) > 6 else ""))
+        since, gone = STATS.get("feeds_down_since") or {}, set(STATS.get("feeds_gone") or [])
+
+        def down(f):
+            tail = [x for x in ("страница удалена — найти новый адрес" if f in gone else "",
+                                f"с {ddmm(since[f])}" if since.get(f, TODAY) != TODAY else "") if x]
+            return f + (f" ({', '.join(tail)})" if tail else "")
+        alerts.append("ленты компаний не загрузились: " + ", ".join(down(f) for f in failed[:6]) + (f" и ещё {len(failed) - 6}" if len(failed) > 6 else ""))
     wd = STATS.get("workday") or {}
     if wd.get("failed"):
         # Seit 25.11.2026 sucht scan_fallback diese Firmen nach ihrem Namen auf Indeed und LinkedIn: gewarnt wird nur
@@ -2780,6 +3160,13 @@ def health(prefer, boards, minutes):
             why = "защита Cloudflare от ботов" if wd.get("blocked") else "ошибка или лимит запросов"
             alerts.append(f"Workday не отдал списки ({why}), и поиск по имени компании не сработал: "
                           f"{', '.join(dict.fromkeys(rest or wd['failed']))} — их вакансии сегодня только из Jobbörse и досок")
+    # Suchen, die eine Börse auch nach den Wiederholungen abwies: ihre Stellen fehlen heute
+    ls = (STATS.get("jobspy") or {}).get("searches") or {}
+    for name, bad, total in (("LinkedIn", len(ls.get("open") or []), ls.get("planned") or 0),
+                             ("Indeed", (STATS.get("indeed") or {}).get("failed") or 0, (STATS.get("indeed") or {}).get("searches") or 0),
+                             ("XING", (STATS.get("xing") or {}).get("search_failed") or 0, (STATS.get("xing") or {}).get("searches") or 0)):
+        if total and bad >= max(3, 0.25 * total):
+            alerts.append(f"{name} отказал в {bad} из {total} поисков (и при повторе) — часть вакансий сегодня не видна")
     hosts = {}
     for e in ERRORS:
         m = re.match(r"(?:GET|POST) https?://([^/ ]+)", e)
@@ -2789,22 +3176,59 @@ def health(prefer, boards, minutes):
         top = sorted(hosts.items(), key=lambda x: -x[1])
         alerts.append("не отвечают: " + ", ".join(f"{h} ({n})" for h, n in top[:8])
                       + (f" и ещё {len(top) - 8}" if len(top) > 8 else ""))
+    mid = lambda v: sorted(v)[len(v) // 2]  # noqa: E731
     for src, n in counts.items():
-        vals = sorted(int((h.get("counts") or {}).get(src) or 0) for h in prev if src in (h.get("counts") or {}))
-        if len(vals) < 4:
+        rows = [h for h in prev if src in (h.get("counts") or {})]
+        if len(rows) < 4:
             continue
-        med = vals[len(vals) // 2]
-        if (med >= 3 and n == 0) or (med >= 8 and n < 0.4 * med):
-            alerts.append(f"{src}: {n} (обычно около {med})")
-    left = (STATS.get("serpapi") or {}).get("left")
-    if isinstance(left, int) and left < 60:
-        alerts.append(f"SerpApi: осталось {left} поисков")
+        num = lambda h: int(h["counts"].get(src) or 0)  # noqa: E731
+        med, note = mid([num(h) for h in rows]), ""
+        if src == "Google Jobs":  # die Zahl der Suchen am Tag schwankt (serp_boost): Treffer je Suche vergleichen
+            med, note = round(mid([num(h) / (h.get("serp_searches") or 16) for h in rows]) * serp), f" при {serp} поисках"
+        floor = (0.1 if src in FRESH_BOARDS else 0.25) if QUIET_DAYS else 0.4
+        if not ((med >= 3 and n == 0 and not (QUIET_DAYS and med < 8)) or (med >= 8 and n < floor * med)):
+            continue
+        same = [num(h) for h in hist if h.get("date") != TODAY and src in (h.get("counts") or {})
+                and dt.date.fromisoformat(h["date"]).weekday() == NOW.weekday()]
+        if n and len(same) >= 2 and n >= 0.6 * mid(same):
+            continue
+        alerts.append(f"{src}: {n}{note} (обычно около {med})")
+    left, scfg = (STATS.get("serpapi") or {}).get("left"), CFG.get("serpapi") or {}
+    if isinstance(left, int):
+        rd = int(scfg.get("renewal_day") or 0)
+        need = 8 * serp_days(rd) if 1 <= rd <= 28 else 60
+        if left < min(60, need):
+            alerts.append(f"SerpApi: осталось {left} поисков" + (f" — до пополнения {rd}-го числа не хватит" if rd else ""))
     if minutes > 45:
         alerts.append(f"прогон длился {minutes} мин (лимит 60)")
-    hist = [h for h in hist if h.get("date") != TODAY] + [{"date": TODAY, "generated": NOW.strftime("%Y-%m-%dT%H:%M:%SZ"),
-                                                            "minutes": minutes, "counts": counts, "errors": len(ERRORS), "alerts": len(alerts)}]
+    hist = [h for h in hist if h.get("date") != TODAY] + [{"date": TODAY, "generated": NOW.strftime("%Y-%m-%dT%H:%M:%SZ"), "minutes": minutes,
+                                                            "counts": counts, "serp_searches": serp, "errors": len(ERRORS), "alerts": len(alerts)}]
     save_json("history.json", hist[-21:])
     return alerts
+
+
+def share_texts(recs):
+    """Eine Stelle ohne Text bekommt ihn von derselben Stelle (Titel und Firma) aus einer anderen Quelle desselben Laufs
+    (23.12.2026: SMA «SCM Professional» — bei der Jobbörse nur der Titel, bei Indeed der ganze Text). recs: [(Stelle, Firma)].
+    Die Jobbörse kürzt lange Titel mit «...»: dann genügt der Anfang. Rückgabe: Zahl der ergänzten Stellen."""
+    legal = {"gmbh", "ag", "co", "kg", "kgaa", "se", "mbh", "ek", "ug"}
+    ckey = lambda co: " ".join(w for w in _norm_key(co).split() if w not in legal)  # noqa: E731
+    have, n = {}, 0
+    for r, co in recs:
+        if r.get("description") and ckey(co):
+            have.setdefault(ckey(co), {}).setdefault(_title_key(r.get("title")), r)
+    for r, co in recs:
+        t = _title_key(r.get("title"))
+        if r.get("description") or not t:
+            continue
+        same = have.get(ckey(co)) or {}
+        hit = same.get(t)
+        if hit is None and re.search(r"(?:\.\.\.|…)\s*$", r.get("title") or "") and len(t) >= 20:
+            hit = next((v for k, v in same.items() if k.startswith(t)), None)
+        if hit is not None:
+            r["description"], r["text_url"] = hit["description"], hit.get("url")
+            n += 1
+    return n
 
 
 def main():
@@ -2818,7 +3242,7 @@ def main():
     res = run_parallel({
         "jobboerse": jobboerse,
         "feeds": lambda: scan_feeds(details_cache),
-        "atom_xing": lambda: safe(scan_atom) + safe(scan_xing, details_cache),
+        "atom_xing": lambda: safe(scan_atom) + safe(scan_rejobs, details_cache) + safe(scan_xing, details_cache),
         "jobspy": lambda: boards_jobspy(details_cache),
         "serpapi": scan_serpapi,
     })
@@ -2875,7 +3299,7 @@ def main():
     # beobachtete Firmen: ausgeschlossene Titel (Monteure, Vertrieb, IT …) nicht in die Datei
     for entry in watch.values():
         allj = entry.get("jobs") or []
-        entry["jobs_total"] = len(allj)
+        entry["jobs_total"] = len(allj) + int(entry.get("no_pv") or 0)  # auch die ohne PV/Speicher im Text: die Quelle lebt
         for j in allj:
             by_name = bool(j.get("refnr"))  # Jobbörse nach Name (Teiltreffer im Firmennamen möglich) — sonst eigene Liste
             src = "Jobbörse по имени" if by_name else "Лента компании"
@@ -2885,16 +3309,32 @@ def main():
                 j["title_tier"] = "drop"
         entry["jobs"] = [j for j in allj if j.get("title_tier") != "drop"]
     STATS["title_soft"] = soft_st
-    # Karriereseiten (eigene Seite der Firma): bisher Stellen, heute keine einzige → vermutlich neue Seitenstruktur
+    # Karriereseiten (eigene Seite der Firma): bisher Stellen, heute keine einzige → nachsehen, warum (page_empty_why).
+    # Umgezogene und umgebaute Seiten bleiben eine Warnung, bis config.json stimmt; bis 24.12.2026 verstummte sie nach
+    # 14 Tagen von selbst (Q CELLS), und Firmen ohne offene Stellen warnten täglich (Energiekontor, BESSr)
     pz = seen.setdefault("pages_nonzero", {})
     since = (NOW - dt.timedelta(days=14)).date().isoformat()
-    went = []
+    pcfg = {e["id"]: e for e in CFG.get("page", [])}
+    went, moved, why_st = [], [], {}
     for cid, n in (STATS.get("page_counts") or {}).items():
         if n:
             pz[cid] = TODAY
-        elif n == 0 and (pz.get(cid) or "") >= since:
-            went.append((watch.get(cid) or {}).get("name") or cid)
-    STATS["pages_went_empty"] = went
+        elif n == 0 and pz.get(cid) and cid in pcfg:
+            why, to = page_empty_why(pcfg[cid], details_cache)
+            why_st[cid] = f"{why} {to}".strip()
+            name = (watch.get(cid) or {}).get("name") or cid
+            if why == "moved":
+                moved.append(f"{name} → {to}")
+            elif why == "changed" or (why == "unknown" and pz[cid] >= since):
+                went.append(name)
+    STATS["pages_went_empty"], STATS["pages_moved"], STATS["pages_empty_why"] = went, moved, why_st
+    # Listen, die nicht luden: seit wann (steht in der Warnung — ein einzelner Ausfall ist etwas anderes als ein gelöschtes Konto)
+    fdown, bad = seen.setdefault("feed_down", {}), set((STATS.get("feeds") or {}).get("failed") or []) - set((STATS.get("workday") or {}).get("failed_ids") or [])
+    for cid in [c for c in fdown if c not in bad]:
+        del fdown[cid]
+    for cid in bad:
+        fdown.setdefault(cid, TODAY)
+    STATS["feeds_down_since"] = dict(fdown)
     # Quelle nicht geladen und keine Stellen: Firma nicht in watch aufnehmen — sonst hält die Morgenaufgabe sie
     # für erledigt und prüft sie nicht (so fielen 05.–06.11. fünf Personio-Firmen still aus).
     failed = sorted(k for k, v in watch.items() if v.get("error") and not v.get("jobs_total"))
@@ -2912,6 +3352,8 @@ def main():
         seen["refnr"][rec["refnr"]] = TODAY
     boards, STATS["stale"] = mark_stale(boards, prefer + other + [dict(j, company=j.get("company") or v.get("name"))
                                                                   for v in watch.values() for j in v.get("jobs") or []])
+    STATS["texts_shared"] = share_texts([(r, r.get("company")) for r in prefer + other + boards]
+                                        + [(j, j.get("company") or v.get("name")) for v in watch.values() for j in v.get("jobs") or []])
     # first_seen der Watch-Stellen und Boards (stamp_first_seen); seen.json und details.json auf 45 Tage begrenzen
     stamp = NOW.strftime("%Y-%m-%dT%H:%M:%SZ")
     cutoff = (NOW - dt.timedelta(days=45)).date().isoformat()
@@ -2968,13 +3410,14 @@ def main():
             "filters": "Titel-Regeln des Scanners (Regex, ohne Groß-/Kleinschreibung) für eigene Vorfilter, z. B. Stellen aus E-Mails",
             "blind": "beobachtete Firmen, von denen die Jobbörse seit 30 Tagen keine einzige Stelle zeigt — dort nicht sichtbar",
             "candidates": "Jobbörse, Titel passt zur Rolle (prefer): mit description",
-            "other": "Jobbörse, Titel weder ausgeschlossen noch passend: nur Titel/Firma/Ort — kurz durchsehen",
+            "other": "Jobbörse, Titel ohne Rollenwort (weder ausgeschlossen noch passend): Titel kurz durchsehen; description — ganzer Text, PV oder Speicher kommt darin vor; ohne description war der Text nicht lesbar oder zu kurz",
             "watch": "beobachtete Firmen (Jobbörse nach Name, Personio, Recruitee, SmartRecruiters, Workday, JOIN, Ashby, Sitemap, d.vinci, Workable, Greenhouse, RSS, JSON, eigene Karriereseite = page): id → {name, method, jobs[]}; first_seen je Stelle = wann der Scanner sie zum ersten Mal sah (die Morgenaufgabe nimmt nur Stellen nach ihrem letzten Lauf; fehlte eine Stelle in der Datei, die die Morgenaufgabe las, zählt ihr Wiederauftauchen); jobs mit title_tier prefer haben meist description (Personio über search.json ohne); JOIN: id = Nummer aus der Stellen-URL, Liste vollständig (alle Seiten). Firmen, deren Quelle heute nicht lud, fehlen hier (stats.watch_failed) — selbst prüfen",
             "title_soft": "true an Stellen in candidates, watch und boards: der Titel enthält ein «weiches» Ausschlusswort (config title_soft: Montage, Kundenservice, Customer Success, Logistik, Gas, Wasser, Vertriebsinnendienst; oder Senior neben Junior; oder Senior nur als Möglichkeit — «(Senior) Projektmanager», «Projektleiter / Senior Projektleiter», config title_senior_optional: die Stelle ist auch ohne Senior ausgeschrieben, die Stufe nach dem Volltext beurteilen) und ein Rollenwort; behalten, weil es einen PV-/Speicherbezug gibt (eigene Liste einer beobachteten Firma, Wort im Titel/Firmennamen oder im Text; stats.title_soft). Kein Urteil über die Rolle — nach Fokus und Volltext entscheiden",
             "boards": "verify=true: Fundstelle nur auf einer Seite mit vielen veralteten Anzeigen (config stale_hosts) — zweite Fundstelle suchen, ohne sie nicht aufnehmen; eejobs/greenjobs (Atom), JobSpy (Indeed/LinkedIn), XING (öffentliche Suche) und Google Jobs (SerpApi); first_seen = wann der Scanner die Stelle zum ersten Mal sah (nur Stellen nach dem letzten eigenen Lauf nehmen); description = Volltext der Stelle (Google Jobs immer, LinkedIn/Indeed/XING wenn lesbar, PV/BESS darin geprüft) — dann danach bewerten, keine Kopie suchen; nur Titel, die nicht ausgeschlossen sind",
         },
         "candidates": sorted(prefer, key=lambda r: (r.get("km") is None, r.get("km") or 0, r.get("company") or "")),
-        "other": [{k: r.get(k) for k in ("refnr", "title", "company", "location", "km", "published", "url", "homeoffice", "found_by")} for r in sorted(other, key=lambda r: (r.get("km") is None, r.get("km") or 0))],
+        "other": [{k: r[k] for k in ("refnr", "title", "company", "location", "km", "published", "url", "homeoffice", "found_by", "description", "salary_listed", "zeitarbeit", "external_url")
+                   if r.get(k) not in (None, "")} for r in sorted(other, key=lambda r: (r.get("km") is None, r.get("km") or 0))],
         "watch": watch,
         "boards": boards,
         "blind": blind,
@@ -2984,7 +3427,7 @@ def main():
         "minutes": round((time.time() - START) / 60, 1),
     }
     out["alerts"] = health(prefer, boards, out["minutes"])
-    texts, STATS["texts"] = text_items(prefer, watch, boards, details_cache)
+    texts, STATS["texts"] = text_items(prefer + other, watch, boards, details_cache)
     save_json("today.json", out)
     save_json("seen.json", seen)
     save_json("details.json", cache_unwrap(details_cache))
