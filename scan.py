@@ -709,6 +709,14 @@ def scan_employers(days, details_cache):
 
 # ----------------------------------------------------------------------------- Personio / Recruitee / SmartRecruiters / Workday
 
+def personio_text(rec, details_cache):
+    """Text (und fehlendes Datum) einer Personio-Stelle von ihrer Seite, wenn die Liste keinen nennt (Cache, 45 Tage)."""
+    det = page_details(rec["url"], details_cache) or {}
+    if len(det.get("description") or "") >= MIN_FULL and det.get("text_from") != "body":
+        rec["description"] = cut(det["description"])
+    rec["published"] = rec.get("published") or det.get("published")
+
+
 def scan_personio_json(e, details_cache):
     """Ersatz, wenn die XML-Liste abgeschaltet ist (404): die Karriereseite lädt ihre Liste aus /search.json (ohne Datum und
     ohne Text). Den Text der Titel mit Rollenwort liest seit 24.12.2026 der Scanner von der Stellenseite (Cache, 45 Tage)."""
@@ -742,10 +750,7 @@ def scan_personio_json(e, details_cache):
         if rec["title_tier"] != "drop" and strip_html(p.get("description") or ""):
             rec["description"] = cut(strip_html(p["description"]))
         elif rec["title_tier"] == "prefer":
-            det = page_details(rec["url"], details_cache) or {}
-            if len(det.get("description") or "") >= MIN_FULL and det.get("text_from") != "body":
-                rec["description"] = cut(det["description"])
-            rec["published"] = det.get("published")
+            personio_text(rec, details_cache)
         jobs.append(rec)
     return jobs
 
@@ -789,8 +794,10 @@ def scan_personio(e, details_cache):
             "title_tier": title_tier(title),
             "found_by": [f"Компании под наблюдением: {e['name']}"],
         }
-        if rec["title_tier"] != "drop":
+        if rec["title_tier"] != "drop" and descs:
             rec["description"] = cut("\n".join(descs))
+        elif rec["title_tier"] == "prefer":
+            personio_text(rec, details_cache)
         jobs.append(rec)
     return jobs
 
@@ -1963,7 +1970,7 @@ def li_det():
     return {"read": 0, "cached": 0, "tries_failed": 0, "unreadable": 0, "no_pv_bess_dropped": 0, "retry_rounds": 0, "retry_read": 0}
 
 
-def li_fill_texts(recs, details_cache, det, pace=(1.5, 3.5)):
+def li_fill_texts(recs, details_cache, det, pace=(3.0, 5.0)):
     """LinkedIn gibt in der Suche keinen Text: Stellenseite lesen und Stellen ohne PV/BESS im Text mit _drop
     markieren (wie bei der Jobbörse; nicht bei Stellen mit _keep — Ersatz für die Liste einer beobachteten Firma). Gelesene Texte bleiben 7 Tage im details-Cache (Schlüssel "li:<id>"), damit ein
     zweiter Lauf am selben Tag (Push, Nachstart) LinkedIn nicht erneut abfragt. Titel mit Rollenwort (prefer) zuerst.
@@ -2061,62 +2068,82 @@ def site_error(df, site):
     """python-jobspy (ab 1.5) wirft bei einer abgewiesenen Suche nicht, sondern vermerkt den Fehler am Ergebnis (attrs) und
     gibt zurück, was es bis dahin hatte — oft nichts. Bis 24.12.2026 blieb das unbemerkt: LinkedIn wies je Lauf 15–38
     Suchseiten mit 429 ab, und deren Stellen fehlten ohne Fehler und ohne Warnung. '' — kein Fehler."""
+    if df is None:
+        return ""
     try:
         return str((df.attrs.get("errors") or {}).get(site) or "")
     except Exception:  # noqa: BLE001
         return ""
 
 
-def li_searches(search, plan, st):
-    """Alle LinkedIn-Suchen, abgewiesene später noch einmal. search(q, offset, want) → (Zeilen, Fehlertext); plan: Suchen q mit
-    q["tag"] und q["want"]. LinkedIn begrenzt die Zahl der Abrufe je Minute: abgewiesene Suchen (429) bleiben offen und werden
-    nach einer Pause (config jobspy.search_retry: pause_s) dort fortgesetzt, wo sie abbrachen — zuerst die ganz leeren;
-    höchstens rounds Runden und max_s Sekunden, nach zwei Abweisungen in Folge endet die Runde. Ausgewichen wird nicht."""
+LI_DONE = {}  # Suche → wann sie zuletzt vollständig gelesen wurde (seen.json: li_done)
+
+
+def li_plan(todo, cfg):
+    """Fenster und Reihenfolge der LinkedIn-Suchen: jede reicht bis zu ihrem letzten vollständigen Lesen zurück (plus drei
+    Stunden, höchstens hours_max) — was LinkedIn heute abweist, wird so morgen nachgelesen statt verloren zu gehen (bis
+    24.12.2026 galten immer 24 Stunden). Am längsten nicht gelesene Suchen kommen zuerst: der Anfang eines Laufs gelingt
+    am ehesten. Ein zweiter Lauf am selben Tag fragt nur noch die Stunden seit dem ersten ab."""
+    lo, hi, per_day = int(cfg.get("hours_min", 6)), int(cfg.get("hours_max", 96)), int(cfg.get("results_wanted", 40))
+    for q in todo:
+        last = _utc(LI_DONE.get(q["tag"]))
+        age = (NOW - last).total_seconds() / 3600 if last else float(cfg.get("hours_first", 48))
+        q["hours"] = int(max(lo, min(hi, -(-(age + 3) // 1))))
+        q["want"] = max(10, min(int(cfg.get("results_max", 60)), round(per_day * q["hours"] / 240) * 10))
+        q["start"] = q["pages"] = q["got"] = 0
+    return sorted(todo, key=lambda q: LI_DONE.get(q["tag"]) or "")
+
+
+def li_searches(page, plan, st):
+    """Alle LinkedIn-Suchen seitenweise; page(q) → (Karten, davon in diesem Lauf schon bekannt, Fehlertext). LinkedIn begrenzt
+    die Zahl der Abrufe: deshalb langsam (gap_s) und so wenige Seiten wie nötig — eine Suche endet, wenn eine Seite nicht
+    voll ist oder fast nur bekannte Stellen bringt (die Begriffe überschneiden sich stark). Eine Abweisung (429) wird nie
+    sofort wiederholt: erst die anderen Suchen, dann — nach pause_s — höchstens rounds weitere Runden ab derselben Seite.
+    Nach stop_after Abweisungen in Folge ist für heute Schluss; der Rest kommt morgen mit längerem Fenster (li_plan)."""
     cfg = (CFG.get("jobspy") or {}).get("search_retry") or {}
-    rounds, pause, max_s = int(cfg.get("rounds", 4)), float(cfg.get("pause_s", 75)), float(cfg.get("max_s", 540))
-    lo, hi = cfg.get("gap_s") or (4, 7)
-    st.update({"planned": len(plan), "refused": 0, "rounds": 0, "recovered": 0, "rows": 0, "rows_late": 0})
-    pages = lambda n: -(-n // 10) * 10  # noqa: E731 — LinkedIn gibt 10 Karten je Seite; einzelne fallen als Dublette weg
-
-    def one(q, late):
-        n, e = search(q, q.get("offset", 0), q["want"])
-        st["rows"] += n
-        if late:
-            st["rows_late"] += n
-        if e:
-            q["offset"], q["want"] = q.get("offset", 0) + pages(n), q["want"] - n
-            LI["t_fail"] = time.time()
-        return bool(e) and q["want"] > 0
-
-    todo = []
-    for q in plan:
-        if one(q, False):
-            todo.append(q)
-            time.sleep(12)
-        else:
-            time.sleep(random.uniform(lo, hi))
-    st["refused"], t0 = len(todo), time.time()
-    while todo and st["rounds"] < rounds:
-        wait = max(0.0, pause - (time.time() - LI["t_fail"]))
-        if time.time() - t0 + wait > max_s or time.time() - START + wait > MAX_RUN_S:
-            break
-        time.sleep(wait)
-        st["rounds"] += 1
-        rest, in_row = [], 0
-        for q in sorted(todo, key=lambda q: q.get("offset", 0)):
-            if in_row >= 2 or time.time() - t0 > max_s:
+    rounds, pause, max_s = int(cfg.get("rounds", 2)), float(cfg.get("pause_s", 90)), float(cfg.get("max_s", 1080))
+    (lo, hi), stop_after = cfg.get("gap_s") or (7, 11), int(cfg.get("stop_after", 8))
+    st.update({"planned": len(plan), "pages": 0, "refused": 0, "rounds": 0, "rows": 0, "ended_known": 0, "catch_up": sum(1 for q in plan if q["hours"] > 36)})
+    t0, todo, in_row = time.time(), list(plan), 0
+    late = lambda extra=0: time.time() - t0 + extra > max_s or time.time() - START + extra > MAX_RUN_S  # noqa: E731
+    for rnd in range(rounds + 1):
+        if rnd:
+            wait = max(0.0, pause - (time.time() - LI["t_fail"]))
+            if not todo or in_row >= stop_after or late(wait):
+                break
+            time.sleep(wait)
+            st["rounds"] += 1
+        rest = []
+        for q in todo:
+            if in_row >= stop_after or late():
                 rest.append(q)
-            elif one(q, True):
-                rest.append(q)
-                in_row += 1
-                time.sleep(12)
-            else:
+                continue
+            while True:
+                n, known, e = page(q)
+                if e:
+                    st["refused"] += 1
+                    in_row += 1
+                    LI["t_fail"] = time.time()
+                    rest.append(q)
+                    break
                 in_row = 0
-                st["recovered"] += 1
+                st["pages"] += 1
+                st["rows"] += n
+                q["pages"], q["got"], q["start"] = q["pages"] + 1, q["got"] + n, q["start"] + 10
+                dull = n >= 8 and known >= 0.9 * n
+                if n < 8 or dull or q["got"] >= q["want"] - 3:
+                    st["ended_known"] += dull
+                    if q["got"]:  # gar keine Karte: nicht als gelesen vermerken — das Fenster wächst dann von selbst
+                        LI_DONE[q["tag"]] = NOW.strftime("%Y-%m-%dT%H:%M:%SZ")
+                    break
                 time.sleep(random.uniform(lo, hi))
+            time.sleep(random.uniform(lo, hi) if not in_row else 15 * min(in_row, 4))
         todo = rest
     st["open"] = [q["tag"] for q in todo]
-    st["open_empty"] = sum(1 for q in todo if not q.get("offset"))
+    st["open_empty"] = sum(1 for q in todo if not q["pages"])
+    for q in plan:  # noch nie vollständig gelesen: die Zählung der offenen Tage beginnt mit dem ersten Versuch
+        LI_DONE.setdefault(q["tag"], (NOW - dt.timedelta(hours=q["hours"])).strftime("%Y-%m-%dT%H:%M:%SZ"))
+    st["open_days"] = {q["tag"]: round((NOW - _utc(LI_DONE[q["tag"]])).total_seconds() / 86400, 1) for q in todo}
     log(f"LinkedIn-Suchen: {st}")
 
 
@@ -2138,35 +2165,33 @@ def scan_jobspy(details_cache=None):
     out = {}
     abroad = {}
     reg = cfg.get("regional") or {}
-    plan = [(site, term, None) for term in cfg.get("terms", []) for site in cfg.get("sites", ["indeed", "linkedin"])]
-    plan += [("linkedin", term, reg) for term in reg.get("terms", [])]
-    reg_st = {"searches": 0, "raw": 0, "kept": 0, "beifang": 0}
-    todo = [{"site": site, "term": term, "r": r, "want": int((r or cfg).get("results_wanted", 40)),
-             "tag": f"{site} {r.get('label', 'regional')}: {term}" if r else f"{site}: {term}"} for site, term, r in plan]
-    reg_st["searches"] = sum(1 for q in todo if q["r"])
+    reg_st = {"searches": len(reg.get("terms", [])), "raw": 0, "kept": 0, "beifang": 0}
+    todo = li_plan([{"term": t, "r": None, "tag": f"linkedin: {t}"} for t in cfg.get("terms", [])]
+                   + [{"term": t, "r": reg, "tag": f"linkedin {reg.get('label', 'regional')}: {t}"} for t in reg.get("terms", [])], cfg)
+    cards = set()  # alle Karten dieses Laufs, auch aussortierte
 
-    def search(q, offset, want):
-        site, r = q["site"], q["r"]
-        kw = dict(site_name=[site], search_term=q["term"],
-                  location=(r or {}).get("location") or (cfg.get("locations") or {}).get(site) or cfg.get("location", "Deutschland"),
-                  country_indeed=cfg.get("country_indeed", "germany"), hours_old=int((r or cfg).get("hours_old", 24)),
-                  results_wanted=want, linkedin_fetch_description=False, description_format="markdown", verbose=0)
-        if offset:
-            kw["offset"] = offset
+    def page(q):
+        r = q["r"]
+        kw = dict(site_name=["linkedin"], search_term=q["term"],
+                  location=(r or cfg).get("location") or "Germany",
+                  hours_old=q["hours"], results_wanted=10, offset=q["start"], linkedin_fetch_description=False, verbose=0)
         if r and r.get("distance") is not None:
             kw["distance"] = int(r["distance"])  # Meilen
         try:
             df = scrape_jobs(**kw)
         except Exception as ex:  # noqa: BLE001
             err(f"jobspy {q['tag']}: {str(ex)[:120]}")
-            return 0, ""
-        if df is None:
-            return 0, ""
-        take(df, site, r, q["tag"])
-        return len(df), site_error(df, site)
+            return 0, 0, ""
+        if df is None or not len(df):
+            return 0, 0, site_error(df, "linkedin")
+        urls = {str(u) for u in df["job_url"]}
+        known = len(urls & cards)
+        cards.update(urls)
+        take(df, "linkedin", r, q["tag"], q["pages"] + 1)
+        return len(df), known, site_error(df, "linkedin")
 
-    def take(df, site, r, tag):
-        src = {"indeed": "Indeed", "linkedin": "LinkedIn"}.get(site, site)
+    def take(df, site, r, tag, page_no):
+        src = "LinkedIn"
         for _, row in df.iterrows():
             url = str(row.get("job_url") or "")
             if not url or url in out:
@@ -2204,18 +2229,15 @@ def scan_jobspy(details_cache=None):
                 "description": cut(strip_html(desc)) if desc else None,
                 "found_by": [tag],
             }
+            out[url]["_page"] = page_no
             if r:
                 reg_st["kept"] += 1
                 out[url]["_strict"] = True
 
     search_st = {}
-    li_searches(search, todo, search_st)
+    li_searches(page, todo, search_st)
     recs = list(out.values())
     det = li_det()
-    for rec in recs:
-        if rec["source"] == "Indeed" and rec.get("description") and not INDUSTRY_STRICT.search(f"{rec['title']} {rec['company']} {rec['description']}"):
-            det["no_pv_bess_dropped"] += 1
-            rec["_drop"] = True
     # erste Leserunde; was LinkedIn abweist, liest boards_jobspy nach den übrigen Suchen noch einmal (li_retry)
     LI["pending"] = li_fill_texts(recs, details_cache, det)
     LI["det"] = det
@@ -2349,13 +2371,17 @@ def boards_jobspy(details_cache):
     det = LI.get("det") or li_det()
     left = li_retry(LI.get("pending") or [], details_cache, det)
     li = [r for r in li if not r.pop("_drop", None)]
+    by_page = {}  # auf welcher Ergebnisseite die behaltenen Stellen standen: lohnt es, so weit zu blättern?
     for r in li:
         r.pop("_strict", None)
+        n = r.pop("_page", None)
+        if n:
+            by_page[str(n)] = by_page.get(str(n), 0) + 1
     det["unreadable"] = len(left)
     kept = {}
     for rec in li:
         kept[rec["source"]] = kept.get(rec["source"], 0) + 1
-    STATS.setdefault("jobspy", {}).update({"kept": kept, "texts": det, "not_read_why": dict(LI["why"])})
+    STATS.setdefault("jobspy", {}).update({"kept": kept, "kept_by_page": by_page, "texts": det, "not_read_why": dict(LI["why"])})
     log(f"JobSpy: {len(li)} Treffer {kept}, Texte: {det}, abgewiesen: {LI['why']}")
     return indeed + li
 
@@ -3160,10 +3186,15 @@ def health(prefer, boards, minutes):
             why = "защита Cloudflare от ботов" if wd.get("blocked") else "ошибка или лимит запросов"
             alerts.append(f"Workday не отдал списки ({why}), и поиск по имени компании не сработал: "
                           f"{', '.join(dict.fromkeys(rest or wd['failed']))} — их вакансии сегодня только из Jobbörse и досок")
-    # Suchen, die eine Börse auch nach den Wiederholungen abwies: ihre Stellen fehlen heute
+    # LinkedIn: abgewiesene Suchen werden am nächsten Tag nachgelesen (li_plan) — gewarnt wird erst, wenn das nicht mehr aufholt
     ls = (STATS.get("jobspy") or {}).get("searches") or {}
-    for name, bad, total in (("LinkedIn", len(ls.get("open") or []), ls.get("planned") or 0),
-                             ("Indeed", (STATS.get("indeed") or {}).get("failed") or 0, (STATS.get("indeed") or {}).get("searches") or 0),
+    late = {t: d for t, d in (ls.get("open_days") or {}).items() if d >= 3}
+    if ls.get("planned") and not ls.get("pages"):
+        alerts.append("LinkedIn отказал во всех поисках — завтра сканер дочитает за два дня")
+    elif late:
+        alerts.append(f"LinkedIn: {len(late)} из {ls['planned']} поисков не дочитаны уже 3 дня и дольше — часть вакансий могла пройти мимо")
+    # Suchen, die eine Börse auch beim zweiten Versuch abwies: ihre Stellen fehlen heute
+    for name, bad, total in (("Indeed", (STATS.get("indeed") or {}).get("failed") or 0, (STATS.get("indeed") or {}).get("searches") or 0),
                              ("XING", (STATS.get("xing") or {}).get("search_failed") or 0, (STATS.get("xing") or {}).get("searches") or 0)):
         if total and bad >= max(3, 0.25 * total):
             alerts.append(f"{name} отказал в {bad} из {total} поисков (и при повторе) — часть вакансий сегодня не видна")
@@ -3207,6 +3238,18 @@ def health(prefer, boards, minutes):
     return alerts
 
 
+def carry_over(boards, prev):
+    """Stellen von den Börsen aus der vorigen Datei, die noch keine Morgenaufgabe gelesen hat (Zwischenlauf am Abend, zweiter
+    Lauf am Morgen) und die dieser Lauf nicht wieder fand: mitnehmen (carried). Die Börsen zeigen nur die letzten Stunden,
+    und seit 24.12.2026 fragt LinkedIn nur noch die Zeit seit dem letzten Lauf ab — sonst gingen sie verloren."""
+    pg, m_last = _utc(prev.get("generated")), morning_before(NOW)
+    if not pg or pg <= m_last:
+        return []
+    have = {board_key(b) for b in boards}
+    return [dict(b, carried=True) for b in prev.get("boards") or []
+            if board_key(b) not in have and b.get("first_seen") and _utc(b["first_seen"]) > m_last]
+
+
 def share_texts(recs):
     """Eine Stelle ohne Text bekommt ihn von derselben Stelle (Titel und Firma) aus einer anderen Quelle desselben Laufs
     (23.12.2026: SMA «SCM Professional» — bei der Jobbörse nur der Titel, bei Indeed der ganze Text). recs: [(Stelle, Firma)].
@@ -3234,6 +3277,7 @@ def share_texts(recs):
 def main():
     details_cache = cache_wrap(load_json("details.json", {}))
     seen = load_json("seen.json", {"refnr": {}})
+    LI_DONE.update(seen.get("li_done") or {})
 
     def jobboerse():
         prefer, other, _ = scan_jobboerse(details_cache)
@@ -3358,6 +3402,10 @@ def main():
     stamp = NOW.strftime("%Y-%m-%dT%H:%M:%SZ")
     cutoff = (NOW - dt.timedelta(days=45)).date().isoformat()
     prev = load_json("today.json", {})
+    carried = carry_over(boards, prev)
+    boards_now, boards = boards, boards + carried  # die Warnungen (health) vergleichen nur, was dieser Lauf selbst fand
+    STATS["boards_carried"] = len(carried)
+    seen["li_done"] = {k: v for k, v in LI_DONE.items() if v[:10] >= cutoff}
     wkey = lambda cid, j: f"{cid}|{j.get('id') or j.get('refnr')}"  # noqa: E731
     parts = {"watch": ([(wkey(c, j), j) for c, v in watch.items() for j in v.get("jobs") or []],
                        {wkey(c, j) for c, v in (prev.get("watch") or {}).items() for j in v.get("jobs") or []}),
@@ -3411,9 +3459,9 @@ def main():
             "blind": "beobachtete Firmen, von denen die Jobbörse seit 30 Tagen keine einzige Stelle zeigt — dort nicht sichtbar",
             "candidates": "Jobbörse, Titel passt zur Rolle (prefer): mit description",
             "other": "Jobbörse, Titel ohne Rollenwort (weder ausgeschlossen noch passend): Titel kurz durchsehen; description — ganzer Text, PV oder Speicher kommt darin vor; ohne description war der Text nicht lesbar oder zu kurz",
-            "watch": "beobachtete Firmen (Jobbörse nach Name, Personio, Recruitee, SmartRecruiters, Workday, JOIN, Ashby, Sitemap, d.vinci, Workable, Greenhouse, RSS, JSON, eigene Karriereseite = page): id → {name, method, jobs[]}; first_seen je Stelle = wann der Scanner sie zum ersten Mal sah (die Morgenaufgabe nimmt nur Stellen nach ihrem letzten Lauf; fehlte eine Stelle in der Datei, die die Morgenaufgabe las, zählt ihr Wiederauftauchen); jobs mit title_tier prefer haben meist description (Personio über search.json ohne); JOIN: id = Nummer aus der Stellen-URL, Liste vollständig (alle Seiten). Firmen, deren Quelle heute nicht lud, fehlen hier (stats.watch_failed) — selbst prüfen",
+            "watch": "beobachtete Firmen (Jobbörse nach Name, Personio, Recruitee, SmartRecruiters, Workday, JOIN, Ashby, Sitemap, d.vinci, Workable, Greenhouse, Rippling, Teamtailor, RSS, JSON, eigene Karriereseite = page): id → {name, method, jobs[]}; first_seen je Stelle = wann der Scanner sie zum ersten Mal sah (die Morgenaufgabe nimmt nur Stellen nach ihrem letzten Lauf; fehlte eine Stelle in der Datei, die die Morgenaufgabe las, zählt ihr Wiederauftauchen); jobs mit title_tier prefer haben fast immer description, andere Titel, wenn die Liste den Text mitliefert; JOIN: id = Nummer aus der Stellen-URL, Liste vollständig (alle Seiten). Firmen, deren Quelle heute nicht lud, fehlen hier (stats.watch_failed) — selbst prüfen",
             "title_soft": "true an Stellen in candidates, watch und boards: der Titel enthält ein «weiches» Ausschlusswort (config title_soft: Montage, Kundenservice, Customer Success, Logistik, Gas, Wasser, Vertriebsinnendienst; oder Senior neben Junior; oder Senior nur als Möglichkeit — «(Senior) Projektmanager», «Projektleiter / Senior Projektleiter», config title_senior_optional: die Stelle ist auch ohne Senior ausgeschrieben, die Stufe nach dem Volltext beurteilen) und ein Rollenwort; behalten, weil es einen PV-/Speicherbezug gibt (eigene Liste einer beobachteten Firma, Wort im Titel/Firmennamen oder im Text; stats.title_soft). Kein Urteil über die Rolle — nach Fokus und Volltext entscheiden",
-            "boards": "verify=true: Fundstelle nur auf einer Seite mit vielen veralteten Anzeigen (config stale_hosts) — zweite Fundstelle suchen, ohne sie nicht aufnehmen; eejobs/greenjobs (Atom), JobSpy (Indeed/LinkedIn), XING (öffentliche Suche) und Google Jobs (SerpApi); first_seen = wann der Scanner die Stelle zum ersten Mal sah (nur Stellen nach dem letzten eigenen Lauf nehmen); description = Volltext der Stelle (Google Jobs immer, LinkedIn/Indeed/XING wenn lesbar, PV/BESS darin geprüft) — dann danach bewerten, keine Kopie suchen; nur Titel, die nicht ausgeschlossen sind",
+            "boards": "verify=true: Fundstelle nur auf einer Seite mit vielen veralteten Anzeigen (config stale_hosts) — zweite Fundstelle suchen, ohne sie nicht aufnehmen; eejobs/greenjobs (Atom), rejobs.org (erste Seite je Rubrik), JobSpy (Indeed/LinkedIn), XING (öffentliche Suche) und Google Jobs (SerpApi); carried=true: aus einem Zwischenlauf übernommen, den noch keine Morgenaufgabe gelesen hat; first_seen = wann der Scanner die Stelle zum ersten Mal sah (nur Stellen nach dem letzten eigenen Lauf nehmen); description = Volltext der Stelle (Google Jobs immer, LinkedIn/Indeed/XING wenn lesbar, PV/BESS darin geprüft) — dann danach bewerten, keine Kopie suchen; nur Titel, die nicht ausgeschlossen sind",
         },
         "candidates": sorted(prefer, key=lambda r: (r.get("km") is None, r.get("km") or 0, r.get("company") or "")),
         "other": [{k: r[k] for k in ("refnr", "title", "company", "location", "km", "published", "url", "homeoffice", "found_by", "description", "salary_listed", "zeitarbeit", "external_url")
@@ -3426,7 +3474,7 @@ def main():
         "errors": ERRORS,
         "minutes": round((time.time() - START) / 60, 1),
     }
-    out["alerts"] = health(prefer, boards, out["minutes"])
+    out["alerts"] = health(prefer, boards_now, out["minutes"])
     texts, STATS["texts"] = text_items(prefer + other, watch, boards, details_cache)
     save_json("today.json", out)
     save_json("seen.json", seen)
