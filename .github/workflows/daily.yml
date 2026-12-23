@@ -6,7 +6,8 @@ on:
     # die Morgenaufgabe läuft um 10:53. Hauptauslöser ist eine Claude-Aufgabe um 09:57 Berlin (workflow_dispatch mit
     # only_if_missing=true) — GitHub startet geplante Läufe nur nach Möglichkeit (05.11.2026: 8 h zu spät, 06.11.: gar
     # nicht). Die Zeitfenster hier sind Reserve (UTC; Winter 09:53 und 10:19 Berlin, Sommer eine Stunde später).
-    # Es zählt der erste vollständige Lauf des Tages ab 09:30 Berlin, spätere enden nach ein paar Sekunden.
+    # Es zählt der erste vollständige Lauf des Tages ab 09:30 Berlin, spätere enden nach ein paar Sekunden. Kommt ein
+    # geplanter Lauf erst nachts (bis 16.12.2026 mehrmals), endet er sofort: er brächte nichts und kostete Suchen.
     - cron: '53 8 * * *'
     - cron: '19 9 * * *'
   workflow_dispatch:
@@ -51,7 +52,10 @@ jobs:
           import datetime as dt, json, os
           from zoneinfo import ZoneInfo
           skip = False
-          if os.environ["EVENT"] == "schedule" or os.environ.get("ONLY_IF_MISSING") == "true":
+          if os.environ["EVENT"] == "schedule" and dt.datetime.now(ZoneInfo("Europe/Berlin")).strftime("%H:%M") < "09:30":
+              skip = True
+              print("geplanter Lauf vor 09:30 Berlin (verspätet gestartet) → überspringen")
+          elif os.environ["EVENT"] == "schedule" or os.environ.get("ONLY_IF_MISSING") == "true":
               try:
                   rl = json.load(open("data/run-log.json", encoding="utf-8"))
                   berlin = ZoneInfo("Europe/Berlin")
@@ -76,7 +80,8 @@ jobs:
         if: steps.guard.outputs.skip != 'true'
         run: |
           pip install -r requirements.txt
-          pip install python-jobspy || echo "jobspy nicht installiert – Scan läuft ohne"
+          # 1.x: der Scanner liest abgewiesene Suchen aus df.attrs["errors"] — eine neue Hauptversion erst prüfen
+          pip install "python-jobspy>=1.5,<2" || echo "jobspy nicht installiert – Scan läuft ohne"
       - name: Scan
         if: steps.guard.outputs.skip != 'true'
         env:
