@@ -21,7 +21,7 @@ jobs:
         with:
           python-version: '3.12'
       - run: pip install requests
-      - run: python probe12.py
+      - run: python probe13.py
       - name: Ergebnis in Branch probe-out
         if: always()
         run: |
