@@ -565,13 +565,16 @@ def aa_details(refnr):
 NO_IND_MIN = int(CFG.get("no_industry_min_chars", 600))
 
 
-def aa_fill(rec, details_cache, may_fetch=True):
+def aa_fill(rec, details_cache, may_fetch=True, keep=False):
     """Text und Angaben der Jobbörse-Karte in die Stelle übernehmen (Cache nach refnr, 45 Tage); True, wenn die Karte gelesen
     wurde. Steht in einem genügend langen Text kein Branchenwort (PV, Speicher, Netzanschluss …), bekommt die Stelle
     no_pv=True, und der Cache hält nur diesen Vermerk: solche Stellen kommen nicht in die Datei (die Suchwörter der Jobbörse
     treffen auch Nebensätze), ihre Texte würden details.json und texts.json nur aufblähen. Kurze Texte (Verweis auf eine
-    andere Seite) und Stellen ohne Text gelten als offen."""
+    andere Seite) und Stellen ohne Text gelten als offen. keep: Stelle einer beobachteten Firma — der Text bleibt, no_pv ist
+    nur ein Hinweis (FENECON baut nur Speicher, aber «Sachbearbeiter Auftragsabwicklung» nennt sie im Text nicht)."""
     c, read = details_cache.get(rec["refnr"]), False
+    if keep and c is not None and c.get("no_pv") and not c.get("description"):
+        c = None  # nur der Vermerk aus der Wortsuche: Text noch einmal lesen
     # fehlt oder nur gekürzt gespeichert (Läufe bis 08.12.2026): lesen; misslingt das, gilt der gekürzte weiter
     if (c is None or cut_old(c.get("description"))) and may_fetch:
         new = aa_details(rec["refnr"])
@@ -583,16 +586,20 @@ def aa_fill(rec, details_cache, may_fetch=True):
     if not c:
         rec.setdefault("description", None)
         return read
-    rec.update({k: v for k, v in c.items() if k != "cached_at" and v is not None})
+    rec.update({k: v for k, v in c.items() if k not in ("cached_at", "no_pv") and v is not None})
+    if c.get("no_pv") and not c.get("description"):
+        rec["no_pv"] = True
     if c.get("homeoffice_hint"):
         rec["homeoffice"] = True
     text = full_text(c.get("description"))
-    if not c.get("no_pv") and len(text) >= NO_IND_MIN:
+    if len(text) >= NO_IND_MIN:
         blob = " ".join(str(rec.get(k) or "") for k in ("title", "beruf", "company", "employer_profile"))
         if not INDUSTRY_STRICT.search(f"{blob} {text}"):
-            details_cache[rec["refnr"]] = {"no_pv": True, "cached_at": TODAY}
             rec["no_pv"] = True
-            rec.pop("description", None)
+            if not keep:
+                rec.pop("description", None)
+                if read:  # ein schon gespeicherter Text kann zu einer beobachteten Firma gehören (keep): stehen lassen
+                    details_cache[rec["refnr"]] = {"no_pv": True, "cached_at": TODAY}
     return read
 
 
@@ -676,9 +683,10 @@ def scan_jobboerse(details_cache):
 
 
 def scan_employers(days, details_cache):
-    """Beobachtete Arbeitgeber über die Jobbörse (Suche nach Name). Stellen ohne ein Wort zu PV oder Speicher im Text (aa_fill)
-    kommen nicht in die Datei: bei Konzernen, Wohnungsunternehmen und Stadtwerken ist das die Mehrheit."""
-    out = {}
+    """Beobachtete Arbeitgeber über die Jobbörse (Suche nach Name). Stellen ohne ein Wort zu PV oder Speicher im Text (aa_fill):
+    Titel mit Rollenwort bleiben mit no_pv=true — ob das reicht, hängt von der Firma ab (Speicherhersteller oder Konzern), und
+    das weiß nur die Tabelle (sector); Titel ohne Rollenwort fallen weg."""
+    out, flagged = {}, 0
     fresh = (NOW - dt.timedelta(days=4)).date().isoformat()  # Titel ohne Rollenwort: nur frische lesen (ältere sind durchgesehen)
     for e in CFG.get("employers", []):
         q = e.get("query") or e["name"]
@@ -692,17 +700,18 @@ def scan_employers(days, details_cache):
                 rec["title_tier"] = title_tier(rec["title"])
                 if rec["title_tier"] == "prefer" or (rec["title_tier"] == "other" and (
                         rec["refnr"] in details_cache or (rec.get("published") or "") >= fresh)):
-                    aa_fill(rec, details_cache)
-                if rec.pop("no_pv", None):
+                    aa_fill(rec, details_cache, keep=rec["title_tier"] == "prefer")
+                if rec.get("no_pv") and rec["title_tier"] != "prefer":
                     no_pv += 1
                     note_drop(rec["title"], e["name"], "Jobbörse по имени", "ohne pv/speicher im text")
                     continue
+                flagged += bool(rec.get("no_pv"))
                 hits.append(rec)
         out[e["id"]] = {"name": e["name"], "method": "jobboerse", "query": q, "total_hits": total, "jobs": hits}
         if no_pv:
             out[e["id"]]["no_pv"] = no_pv
         time.sleep(0.5)
-    STATS["employers_no_industry"] = sum(int(v.get("no_pv") or 0) for v in out.values())
+    STATS["employers_no_industry"], STATS["employers_flagged_no_pv"] = sum(int(v.get("no_pv") or 0) for v in out.values()), flagged
     log(f"Arbeitgeber-Suche: {len(out)} Firmen, ohne PV/Speicher im Text: {STATS['employers_no_industry']}")
     return out
 
@@ -3463,7 +3472,7 @@ def main():
             "blind": "beobachtete Firmen, von denen die Jobbörse seit 30 Tagen keine einzige Stelle zeigt — dort nicht sichtbar",
             "candidates": "Jobbörse, Titel passt zur Rolle (prefer): mit description",
             "other": "Jobbörse, Titel ohne Rollenwort (weder ausgeschlossen noch passend): Titel kurz durchsehen; description — ganzer Text, PV oder Speicher kommt darin vor; ohne description war der Text nicht lesbar oder zu kurz",
-            "watch": "beobachtete Firmen (Jobbörse nach Name, Personio, Recruitee, SmartRecruiters, Workday, JOIN, Ashby, Sitemap, d.vinci, Workable, Greenhouse, Rippling, Teamtailor, RSS, JSON, eigene Karriereseite = page): id → {name, method, jobs[]}; first_seen je Stelle = wann der Scanner sie zum ersten Mal sah (die Morgenaufgabe nimmt nur Stellen nach ihrem letzten Lauf; fehlte eine Stelle in der Datei, die die Morgenaufgabe las, zählt ihr Wiederauftauchen); jobs mit title_tier prefer haben fast immer description, andere Titel, wenn die Liste den Text mitliefert; JOIN: id = Nummer aus der Stellen-URL, Liste vollständig (alle Seiten). Firmen, deren Quelle heute nicht lud, fehlen hier (stats.watch_failed) — selbst prüfen",
+            "watch": "beobachtete Firmen (Jobbörse nach Name, Personio, Recruitee, SmartRecruiters, Workday, JOIN, Ashby, Sitemap, d.vinci, Workable, Greenhouse, Rippling, Teamtailor, RSS, JSON, eigene Karriereseite = page): id → {name, method, jobs[]}; first_seen je Stelle = wann der Scanner sie zum ersten Mal sah (die Morgenaufgabe nimmt nur Stellen nach ihrem letzten Lauf; fehlte eine Stelle in der Datei, die die Morgenaufgabe las, zählt ihr Wiederauftauchen); jobs mit title_tier prefer haben fast immer description, andere Titel, wenn die Liste den Text mitliefert; no_pv=true (nur Jobbörse nach Name): im ganzen Text kommt weder PV noch Speicher vor — nur bei Firmen der Branche weiter prüfen; JOIN: id = Nummer aus der Stellen-URL, Liste vollständig (alle Seiten). Firmen, deren Quelle heute nicht lud, fehlen hier (stats.watch_failed) — selbst prüfen",
             "title_soft": "true an Stellen in candidates, watch und boards: der Titel enthält ein «weiches» Ausschlusswort (config title_soft: Montage, Kundenservice, Customer Success, Logistik, Gas, Wasser, Vertriebsinnendienst; oder Senior neben Junior; oder Senior nur als Möglichkeit — «(Senior) Projektmanager», «Projektleiter / Senior Projektleiter», config title_senior_optional: die Stelle ist auch ohne Senior ausgeschrieben, die Stufe nach dem Volltext beurteilen) und ein Rollenwort; behalten, weil es einen PV-/Speicherbezug gibt (eigene Liste einer beobachteten Firma, Wort im Titel/Firmennamen oder im Text; stats.title_soft). Kein Urteil über die Rolle — nach Fokus und Volltext entscheiden",
             "boards": "verify=true: Fundstelle nur auf einer Seite mit vielen veralteten Anzeigen (config stale_hosts) — zweite Fundstelle suchen, ohne sie nicht aufnehmen; eejobs/greenjobs (Atom), rejobs.org (erste Seite je Rubrik), JobSpy (Indeed/LinkedIn), XING (öffentliche Suche) und Google Jobs (SerpApi); carried=true: aus einem Zwischenlauf übernommen, den noch keine Morgenaufgabe gelesen hat; first_seen = wann der Scanner die Stelle zum ersten Mal sah (nur Stellen nach dem letzten eigenen Lauf nehmen); description = Volltext der Stelle (Google Jobs immer, LinkedIn/Indeed/XING wenn lesbar, PV/BESS darin geprüft) — dann danach bewerten, keine Kopie suchen; nur Titel, die nicht ausgeschlossen sind",
         },
