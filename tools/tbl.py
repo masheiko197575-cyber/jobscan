@@ -20,8 +20,9 @@ import json,os,re,sys,glob,io,zlib,zipfile,urllib.parse,datetime as DT
 #         печатает duplicates, если новая строка повторяет существующую (сверку check пропустили)
 #   python3 tbl.py check            — stdin: по строке JSON на вакансию ПЕРЕД записью {"id","title","company","location","url",
 #         "refnr","publishedAt","km","workplace"} → одна строка JSON: new — можно писать; same — уже в таблице; repost —
-#         опубликована заново (row — id строки, patch — готовые поля для merge); other_city — та же в другом городе (write —
-#         писать ли новую, patch — для существующей); check — похожие, решает агент; twins — одна и та же дважды в пачке;
+#         опубликована заново: по записи на строку таблицы (row; ids — вакансии пачки, patch — общие поля для merge);
+#         other_city — та же в другом городе (так же по строкам; write — какие из ids писать новыми); check — похожие,
+#         решает агент; twins — одна и та же дважды в пачке;
 #         id_taken — такой doc_id уже есть. До 24.12.2026 эту сверку агент программировал сам, и повторы проскакивали.
 #   python3 tbl.py seen [url …]     — ссылки шага 8 (и /tmp/scan/ats_urls.json) → meta/atsSeen.json, последние 1500
 #   python3 tbl.py mail id [id …]   — разобранные письма → meta/mail.json, последние 300
@@ -207,12 +208,18 @@ def repost_patch(c,r):
     others=plus(others,c.get('otherUrls'))
     if others!=list(r.get('otherUrls') or []):p['otherUrls']=others
   return p
+CITY={'munich':'München','cologne':'Köln','nuremberg':'Nürnberg','hanover':'Hannover','brunswick':'Braunschweig','constance':'Konstanz'}
+def de(r):
+  """Копия строки с немецкими названиями городов: LinkedIn пишет «Munich», и та же вакансия выходила «в другом городе»."""
+  f=lambda v:re.sub(r'\b('+'|'.join(CITY)+r')\b',lambda m:CITY[m[1].lower()],v,flags=re.I) if isinstance(v,str) else v
+  return dict(r,location=f(r.get('location')),otherLocations=[f(x) for x in (r.get('otherLocations') or [])])
 def verdict(D,c,rows):
   """Самое сильное совпадение вакансии со строками таблицы: (приговор, строки)."""
+  c=de(c)
   hit={};ty=set().union(*[typed(u) for u in [c.get('url')]+list(c.get('otherUrls') or []) if isinstance(u,str)] or [set()])
   for r in rows:
     if r.get('id')==c.get('id'):continue
-    v='same' if ty and any(ty&typed(u) for u in [r.get('url')]+list(r.get('otherUrls') or []) if isinstance(u,str)) else D.compare(c,r)
+    v='same' if ty and any(ty&typed(u) for u in [r.get('url')]+list(r.get('otherUrls') or []) if isinstance(u,str)) else D.compare(c,de(r))
     if v:hit.setdefault(v,[]).append(r)
   for v in('same','repost','other-city','check'):
     if hit.get(v):
@@ -225,6 +232,12 @@ def check():
   D=dedupe();out={k:[] for k in('new','same','repost','other_city','check','twins','id_taken')}
   if D is None:print(json.dumps({'error':'нет модуля сверки /tmp/scan/dedupe.py'},ensure_ascii=False));return
   rows=[r for r in (load(p) for p in glob.glob(W+'/db/*.json')) if isinstance(r,dict) and r.get('id')];batch=[]
+  def group(kind,r,i,p):
+    """Одна запись на строку таблицы: изменения от нескольких вакансий пачки складываются в общий patch."""
+    e=next((x for x in out[kind] if x['row']==r['id']),None)
+    if e is None:e={'row':r['id'],'status':r.get('status'),'ids':[],'patch':{}};out[kind].append(e)
+    e['ids'].append(i);e['patch'].update(p);r.update(p)
+    return e
   for l in sys.stdin.read().splitlines():
     if not l.strip():continue
     try:c=json.loads(l)
@@ -240,17 +253,18 @@ def check():
       if any(r['id']==i for r in rows):out['id_taken'].append(i)
       continue
     r=hit[0]
-    if v=='same':out['same'].append({'id':i,'row':r['id'],'status':r.get('status')})
+    if v=='same':out['same'].append([i,r['id']])
     elif v=='repost':
-      e={'id':i,'row':r['id'],'status':r.get('status'),'patch':repost_patch(c,r)}
-      if r.get('status') in('applied','interview') and str(c.get('publishedAt') or '')>str(r.get('appliedAt') or '9'):e['tell']=True
-      out['repost'].append(e)
+      later=str(c.get('publishedAt') or '')>str(r.get('appliedAt') or '9')
+      e=group('repost',r,i,repost_patch(c,r))
+      if r.get('status') in('applied','interview') and later:e['tell']=True
     elif v=='other-city':
       km=c.get('distanceKm') if c.get('distanceKm') is not None else c.get('km')
       near=c.get('workplace')=='remote' or (isinstance(km,(int,float)) and km<=50)
       ok=bool(near and r.get('relocation') is True and not (r.get('status')=='skipped' and r.get('skipReason') not in(None,'','location')))
       pt={'otherLocations':plus(r.get('otherLocations'),[c.get('location')]),'otherUrls':plus(r.get('otherUrls'),[c.get('url')])}
-      out['other_city'].append({'id':i,'row':r['id'],'status':r.get('status'),'write':ok,'patch':{k:x for k,x in pt.items() if x!=list(r.get(k) or [])}})
+      e=group('other_city',r,i,{k:x for k,x in pt.items() if x!=list(r.get(k) or [])})
+      if ok:e.setdefault('write',[]).append(i)
     else:out['check'].append({'id':i,'title':c.get('title'),'location':c.get('location'),'rows':[short(x) for x in hit[:4]]})
   print(json.dumps({k:v for k,v in out.items() if v or k=='new'},ensure_ascii=False))
 def wrote():
