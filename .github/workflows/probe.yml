@@ -25,4 +25,4 @@ jobs:
         with:
           python-version: '3.12'
       - run: pip install -q -r requirements.txt python-jobspy
-      - run: python -u probe19.py ${{ matrix.part }}
+      - run: python -u probe20.py ${{ matrix.part }}
