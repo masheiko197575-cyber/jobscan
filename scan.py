@@ -3167,8 +3167,12 @@ def health(prefer, boards, minutes):
         alerts.append("страницы вакансий вдруг пусты (проверить разметку): " + ", ".join(STATS["pages_went_empty"][:6]))
     wd_ids = set((STATS.get("workday") or {}).get("failed_ids") or [])  # eigene Warnung weiter unten
     failed = [f for f in (STATS.get("feeds") or {}).get("failed") or [] if f not in wd_ids]
+    since, gone = STATS.get("feeds_down_since") or {}, set(STATS.get("feeds_gone") or [])
+    if len(failed) < 4:
+        # ein, zwei Listen, die nur heute nicht luden, sind keine Warnung: sie stehen in errors und stats.watch_failed, die
+        # Morgenaufgabe öffnet sie selbst, und morgen zeigt die Liste wieder alle offenen Stellen — es geht nichts verloren
+        failed = [f for f in failed if f in gone or since.get(f, TODAY) != TODAY]
     if failed:
-        since, gone = STATS.get("feeds_down_since") or {}, set(STATS.get("feeds_gone") or [])
 
         def down(f):
             tail = [x for x in ("страница удалена — найти новый адрес" if f in gone else "",

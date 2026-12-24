@@ -16,6 +16,13 @@ import json,os,re,sys,glob,io,zlib,zipfile,urllib.parse,datetime as DT
 #         {"id": "<doc_id>", "set": {…}}   новая вакансия (поля для сверки: title, company, location, url, refnr,
 #                                           otherUrls, publishedAt, status; можно и весь документ)
 #         {"id": "<doc_id>", "patch": {…}} изменённые поля существующей; у компании — ещё "c": "companies"
+#         {"id": "<doc_id>", "drop": true} новая строка удалена из базы (оказалась повтором)
+#         печатает duplicates, если новая строка повторяет существующую (сверку check пропустили)
+#   python3 tbl.py check            — stdin: по строке JSON на вакансию ПЕРЕД записью {"id","title","company","location","url",
+#         "refnr","publishedAt","km","workplace"} → одна строка JSON: new — можно писать; same — уже в таблице; repost —
+#         опубликована заново (row — id строки, patch — готовые поля для merge); other_city — та же в другом городе (write —
+#         писать ли новую, patch — для существующей); check — похожие, решает агент; twins — одна и та же дважды в пачке;
+#         id_taken — такой doc_id уже есть. До 24.12.2026 эту сверку агент программировал сам, и повторы проскакивали.
 #   python3 tbl.py seen [url …]     — ссылки шага 8 (и /tmp/scan/ats_urls.json) → meta/atsSeen.json, последние 1500
 #   python3 tbl.py mail id [id …]   — разобранные письма → meta/mail.json, последние 300
 #   python3 tbl.py backlog [--clear] — stdin: строки JSON отложенных вакансий → meta/backlog.json
@@ -142,6 +149,7 @@ def unpack():
     elif isinstance(e.get('patch'),dict):
       if i in tgt:tgt[i]=dict(tgt[i],**e['patch']);applied+=1
       else:tgt[i]=dict(e['patch'],id=i);applied+=1
+    elif e.get('drop') is True:tgt.pop(i,None);applied+=1
   for d in('db','co','meta','state','out'):os.makedirs(f'{W}/{d}',exist_ok=True)
   for p in glob.glob(W+'/db/*.json')+glob.glob(W+'/co/*.json'):os.remove(p)
   n=0
@@ -173,8 +181,80 @@ def unpack():
        'state_at':st['info'].get('at'),'delta_applied':applied,'delta_older_than_export':old,'last_run_at':(meta.get('lastRun') or {}).get('at'),
        'index_rows':rows,'keys':keys,'meta':sorted(meta.keys()),'warnings':warn}
   print(json.dumps(out,ensure_ascii=False))
+def jb(u):
+  return isinstance(u,str) and '/jobdetail/' in u and 'arbeitsagentur.de' in u
+def plus(old,new,n=10):
+  """Список без повторов: прежнее целиком и новое, пока их вместе не больше n."""
+  o=[]
+  for x in list(old or [])+list(new or []):
+    if x and x not in o:o.append(x)
+  return o[:max(n,len(old or []))]
+def repost_patch(c,r):
+  """Поля существующей строки, если вакансию опубликовали заново (правила шага 10 утреннего подбора)."""
+  p={};d0,d1=str(r.get('publishedAt') or '')[:10],str(c.get('publishedAt') or '')[:10];first=str(r.get('firstPublishedAt') or d0)[:10]
+  if d1 and d1>d0:
+    p['publishedAt']=d1
+    if d0:
+      p['firstPublishedAt']=first
+      if (ts(d1)-ts(d0)).days>=7:p['reposts']=int(r.get('reposts') or 0)+1
+  elif d1 and first and d1<first:p['firstPublishedAt']=d1
+  u,o=c.get('url'),r.get('url');others=list(r.get('otherUrls') or [])
+  if u and u!=o:
+    if jb(u) and jb(o) and d1>d0:
+      p['url']=u;others=[x for x in others if x!=u]+[o]
+      if c.get('refnr'):p['refnr']=c['refnr']
+    elif u not in others:others.append(u)
+    others=plus(others,c.get('otherUrls'))
+    if others!=list(r.get('otherUrls') or []):p['otherUrls']=others
+  return p
+def verdict(D,c,rows):
+  """Самое сильное совпадение вакансии со строками таблицы: (приговор, строки)."""
+  hit={};ty=set().union(*[typed(u) for u in [c.get('url')]+list(c.get('otherUrls') or []) if isinstance(u,str)] or [set()])
+  for r in rows:
+    if r.get('id')==c.get('id'):continue
+    v='same' if ty and any(ty&typed(u) for u in [r.get('url')]+list(r.get('otherUrls') or []) if isinstance(u,str)) else D.compare(c,r)
+    if v:hit.setdefault(v,[]).append(r)
+  for v in('same','repost','other-city','check'):
+    if hit.get(v):
+      # несколько строк — та, с которой Андрей работает, иначе самая свежая
+      return v,sorted(hit[v],key=lambda r:((r.get('status') or 'new') in LIVE+('shortlist','study'),str(r.get('publishedAt') or r.get('foundAt') or '')),reverse=True)
+  return None,[]
+def short(r):
+  return {k:r[k] for k in('id','title','location','publishedAt','status','skipReason') if r.get(k)}
+def check():
+  D=dedupe();out={k:[] for k in('new','same','repost','other_city','check','twins','id_taken')}
+  if D is None:print(json.dumps({'error':'нет модуля сверки /tmp/scan/dedupe.py'},ensure_ascii=False));return
+  rows=[r for r in (load(p) for p in glob.glob(W+'/db/*.json')) if isinstance(r,dict) and r.get('id')];batch=[]
+  for l in sys.stdin.read().splitlines():
+    if not l.strip():continue
+    try:c=json.loads(l)
+    except Exception:out.setdefault('bad',[]).append(l.strip()[:80]);continue
+    c.setdefault('id',c.get('refnr') or c.get('url'));i=c['id']
+    v,hit=verdict(D,c,rows)
+    if v in(None,'check'):
+      tv,th=verdict(D,c,batch)
+      if tv in('same','repost','other-city'):out['twins'].append([i,th[0]['id']]);continue
+    batch.append(c)
+    if v is None:
+      out['new'].append(i)
+      if any(r['id']==i for r in rows):out['id_taken'].append(i)
+      continue
+    r=hit[0]
+    if v=='same':out['same'].append({'id':i,'row':r['id'],'status':r.get('status')})
+    elif v=='repost':
+      e={'id':i,'row':r['id'],'status':r.get('status'),'patch':repost_patch(c,r)}
+      if r.get('status') in('applied','interview') and str(c.get('publishedAt') or '')>str(r.get('appliedAt') or '9'):e['tell']=True
+      out['repost'].append(e)
+    elif v=='other-city':
+      km=c.get('distanceKm') if c.get('distanceKm') is not None else c.get('km')
+      near=c.get('workplace')=='remote' or (isinstance(km,(int,float)) and km<=50)
+      ok=bool(near and r.get('relocation') is True and not (r.get('status')=='skipped' and r.get('skipReason') not in(None,'','location')))
+      pt={'otherLocations':plus(r.get('otherLocations'),[c.get('location')]),'otherUrls':plus(r.get('otherUrls'),[c.get('url')])}
+      out['other_city'].append({'id':i,'row':r['id'],'status':r.get('status'),'write':ok,'patch':{k:x for k,x in pt.items() if x!=list(r.get(k) or [])}})
+    else:out['check'].append({'id':i,'title':c.get('title'),'location':c.get('location'),'rows':[short(x) for x in hit[:4]]})
+  print(json.dumps({k:v for k,v in out.items() if v or k=='new'},ensure_ascii=False))
 def wrote():
-  at=now();n=0;D=None
+  at=now();n=0;D=None;added=[]
   with open(W+'/state/delta.jsonl','a',encoding='utf-8') as f:
     for l in sys.stdin.read().splitlines():
       l=l.strip()
@@ -182,14 +262,25 @@ def wrote():
       try:e=json.loads(l)
       except Exception:print('не JSON: '+l[:80],file=sys.stderr);continue
       i=str(e.get('id') or '')
-      if not i or not (isinstance(e.get('set'),dict) or isinstance(e.get('patch'),dict)):print('нет id, set или patch: '+l[:80],file=sys.stderr);continue
+      if not i or not (isinstance(e.get('set'),dict) or isinstance(e.get('patch'),dict) or e.get('drop') is True):print('нет id, set, patch или drop: '+l[:80],file=sys.stderr);continue
       e['at']=at;f.write(json.dumps(e,ensure_ascii=False)+'\n');n+=1
       d='co' if e.get('c')=='companies' else 'db';p=f'{W}/{d}/{fname(i)}.json';cur=load(p) or {}
+      if e.get('drop') is True:
+        for q in(p,f'{W}/out/{fname(i)}.json'):
+          if os.path.exists(q):os.remove(q)
+        continue
       r=dict(e['set'],id=i) if isinstance(e.get('set'),dict) else dict(cur,**e['patch'],id=i)
       save(p,r)
-      if d=='db' and isinstance(e.get('set'),dict):save(f'{W}/out/{fname(i)}.json',r)
-  rows,keys,_=build_index()
-  print(json.dumps({'wrote':n,'index_rows':rows,'keys':keys},ensure_ascii=False))
+      if d=='db' and isinstance(e.get('set'),dict):save(f'{W}/out/{fname(i)}.json',r);added.append(r)
+  rows,keys,_=build_index();res={'wrote':n,'index_rows':rows,'keys':keys}
+  # страховка: новая строка повторяет уже записанную (сверку перед записью пропустили) — агент удаляет её и обновляет прежнюю
+  D=dedupe() if added else None
+  if D is not None:
+    allr=[r for r in (load(p) for p in glob.glob(W+'/db/*.json')) if isinstance(r,dict) and r.get('id')]
+    for r in added:
+      v,hit=verdict(D,r,allr)
+      if v in('same','repost'):res.setdefault('duplicates',[]).append({'id':r['id'],'row':hit[0]['id'],'status':hit[0].get('status'),'patch':repost_patch(r,hit[0])})
+  print(json.dumps(res,ensure_ascii=False))
 def meta_doc(name,default):
   d=load(f'{W}/meta/{name}.json')
   return d if isinstance(d,dict) else dict(default)
@@ -369,6 +460,6 @@ def pack():
   print(json.dumps(res,ensure_ascii=False))
 if __name__=='__main__':
   c=sys.argv[1] if len(sys.argv)>1 else ''
-  f={'unpack':unpack,'wrote':wrote,'seen':seen,'mail':mail,'backlog':backlog,'wave':wave,'pack':pack,'texts':texts}.get(c)
-  if not f:print('команды: unpack, wrote, seen, mail, backlog, wave, pack, texts',file=sys.stderr);sys.exit(2)
+  f={'unpack':unpack,'check':check,'wrote':wrote,'seen':seen,'mail':mail,'backlog':backlog,'wave':wave,'pack':pack,'texts':texts}.get(c)
+  if not f:print('команды: unpack, check, wrote, seen, mail, backlog, wave, pack, texts',file=sys.stderr);sys.exit(2)
   f()
