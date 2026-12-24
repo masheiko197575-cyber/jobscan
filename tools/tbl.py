@@ -243,6 +243,8 @@ def check():
     try:c=json.loads(l)
     except Exception:out.setdefault('bad',[]).append(l.strip()[:80]);continue
     c.setdefault('id',c.get('refnr') or c.get('url'));i=c['id']
+    own=next((r for r in rows if r['id']==i),None)
+    if own and D.compare(de(c),de(own)) in('same','repost'):out['same'].append([i,i]);continue  # уже записана (запуск продолжен)
     v,hit=verdict(D,c,rows)
     if v in(None,'check'):
       tv,th=verdict(D,c,batch)
@@ -250,7 +252,7 @@ def check():
     batch.append(c)
     if v is None:
       out['new'].append(i)
-      if any(r['id']==i for r in rows):out['id_taken'].append(i)
+      if own:out['id_taken'].append(i)
       continue
     r=hit[0]
     if v=='same':out['same'].append([i,r['id']])
