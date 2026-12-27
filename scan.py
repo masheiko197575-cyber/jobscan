@@ -1422,6 +1422,7 @@ def clean_title(t):
     return TITLE_PREFIX.sub("", t).strip(" -–|:")
 
 
+PAGE_JUNK = re.compile(r"<(script|style|nav|header|footer|form|svg|noscript)\b.*?</\1>", re.S | re.I)  # kein Stellentext
 GENDER_MARK = re.compile(r"\(\s*[mwdfxi](?:\s*[/|*,]\s*[mwdfxi]){1,3}\s*\)|\ball genders\b|\(gn\)|\b[mwd]/[mwd]/[mwd]\b|\b[mf]/[mf]/[dx]\b|\(alle\)", re.I)
 
 
@@ -1467,8 +1468,7 @@ def page_details(url, details_cache, pv_only=False):
         m = re.search(r"<main\b[^>]*>(.*?)</main>", t, re.S | re.I) or re.search(r"<article\b[^>]*>(.*?)</article>", t, re.S | re.I)
         b = None if m else re.search(r"<body\b[^>]*>(.*)</body>", t, re.S | re.I)
         body = m.group(1) if m else (b.group(1) if b else "")
-        body = re.sub(r"<(script|style|nav|header|footer|form|svg|noscript)\b.*?</\1>", " ", body, flags=re.S | re.I)
-        det["description"] = strip_html(body)
+        det["description"] = strip_html(PAGE_JUNK.sub(" ", body))
         det["text_from"] = "main" if m else ("body" if b else "none")
     if not det.get("title"):
         h1 = re.search(r"<h1\b[^>]*>(.*?)</h1>", t, re.S | re.I)
@@ -1481,12 +1481,59 @@ def page_details(url, details_cache, pv_only=False):
     return det
 
 
+def page_items(e, u, t):
+    """Stellen, die auf der Karriereseite selbst stehen, ohne brauchbaren Link (seit 27.12.2026 eigene Funktion).
+    mode "headings": jeder Textknoten mit (m/w/d) o. ä. ist ein Titel (e["title_regex"]: Gruppe title); mode "items":
+    e["item"] ist ein Regex auf das HTML, das den Kasten einer Stelle trifft (Gruppe title, dazu loc, url, id) — auch für
+    Titel ohne (m/w/d) und für Seiten mit <base href>. e["section"]: Der Text der Stelle steht auf derselben Seite — er
+    reicht vom Titel bis zu diesem Regex, höchstens bis zum nächsten Titel. e["keep"]/e["drop"] wirken schon hier, damit
+    ein verworfener Treffer keinen Text abschneidet. Auskommentiertes HTML zählt nicht: so nehmen kleine Firmen besetzte
+    Stellen von der Seite. Weiche Trennzeichen fallen weg, sie zerlegen Wörter für die Titelregeln.
+    Adresse ?stelle=… statt #…: Die Tabelle vergleicht Links ohne den Teil nach «#» — alle Stellen einer Seite fielen dort
+    zu einer zusammen, und ab der zweiten hieß es «schon in der Tabelle»."""
+    body = re.sub(r"[\u00ad\u200b]|&shy;|&#(?:173|8203);", "", re.sub(r"<!--.*?-->", " ", t, flags=re.S))
+    title_rx = re.compile(e["title_regex"], re.I | re.S) if e.get("title_regex") else None
+    flat = lambda x: re.sub(r"\s+", " ", strip_html(x or "")).strip()  # noqa: E731
+    hits = []
+    if e["mode"] == "items":
+        b = re.search(r"""<base\b[^>]*?href\s*=\s*["']([^"']+)""", body, re.I)
+        base = urljoin(u, html.unescape(b.group(1)).strip()) if b else u
+        for m in re.finditer(e["item"], body, re.I | re.S):
+            gd = m.groupdict()
+            own = urljoin(base, html.unescape(gd["url"]).strip()).split("#")[0] if gd.get("url") else ""
+            hits.append({"pos": m.start("title"), "label": flat(gd.get("title")), "loc": flat(gd.get("loc")), "url": own, "key": gd.get("id")})
+    else:
+        for m in re.finditer(r">([^<>]{6,140})<", body):
+            txt = re.sub(r"\s+", " ", html.unescape(m.group(1))).strip()
+            if not GENDER_MARK.search(txt) or re.search(r"\b(?:wir|suchen|unser|unsere|Sie|du|zum nächstmöglichen)\b", txt):
+                continue
+            if title_rx:
+                mm = title_rx.search(txt)
+                if not mm:
+                    continue
+                txt = (mm.groupdict().get("title") or mm.group(1)).strip()
+            hits.append({"pos": m.start(1), "label": txt})
+    found = {}
+    for h in hits:
+        if not h["label"] or (e.get("keep") and not re.search(e["keep"], h["label"], re.I)) or (e.get("drop") and re.search(e["drop"], h["label"], re.I)):
+            continue
+        key = h.get("key") or re.sub(r"[^a-z0-9]+", "-", h["label"].lower()).strip("-")[:80]
+        found.setdefault(key, {"url": h.get("url") or f"{u}{'&' if '?' in u else '?'}stelle={key}", "label": h["label"], "alt": "",
+                               "key": key, "loc": h.get("loc") or "", "own": bool(h.get("url")), "pos": h["pos"]})
+    if e.get("section"):
+        fs = sorted(found.values(), key=lambda f: f["pos"])
+        for f, to in zip(fs, [x["pos"] for x in fs[1:]] + [len(body)]):
+            end = re.compile(e["section"], re.I).search(body, f["pos"], to)
+            f["text"] = strip_html(re.sub(r"<[^>]*$", "", PAGE_JUNK.sub(" ", body[f["pos"]:end.start() if end else to])))
+    return found
+
+
 def scan_page(e, details_cache):
     """Eigene Karriereseite: Stellen-Links nach Muster e["link"] (Regex auf die volle Adresse, Gruppe «id» = Stellen-Nr.).
     Titel aus dem Linktext (e["title_regex"]: Gruppen title/loc/org), sonst von der Stellenseite; e["keep"]/e["drop"]:
     Regex auf den Linktext; e["need_marker"]: nur Links mit (m/w/d) o. ä.; e["paginate"]: {"url": "...{n}...", "start",
-    "step", "max"}; e["text"] = false: Stellenseiten nicht öffnen; e["mode"] = "headings": Stellen stehen nur als
-    Überschrift auf der Seite (ohne eigenen Link)."""
+    "step", "max"}; e["text"] = false: Stellenseiten nicht öffnen; e["mode"] = "headings" oder "items": Stellen stehen nur
+    auf der Seite selbst (ohne eigenen Link) — siehe page_items."""
     link_rx = re.compile(e.get("link") or r"^$", re.I)
     title_rx = re.compile(e["title_regex"], re.I | re.S) if e.get("title_regex") else None
     keep_rx = re.compile(e["keep"], re.I) if e.get("keep") else None
@@ -1504,18 +1551,9 @@ def scan_page(e, details_cache):
             continue
         loaded += 1
         before = len(found)
-        if e.get("mode") == "headings":
-            for m in re.finditer(r">([^<>]{6,140})<", t):
-                txt = re.sub(r"\s+", " ", html.unescape(m.group(1))).strip()
-                if not GENDER_MARK.search(txt) or re.search(r"\b(?:wir|suchen|unser|unsere|Sie|du|zum nächstmöglichen)\b", txt):
-                    continue
-                if title_rx:
-                    mm = title_rx.search(txt)
-                    if not mm:
-                        continue
-                    txt = (mm.groupdict().get("title") or mm.group(1)).strip()
-                key = re.sub(r"[^a-z0-9]+", "-", txt.lower()).strip("-")[:80]
-                found.setdefault(key, {"url": f"{u}#{key}", "label": txt, "alt": "", "key": key})
+        if e.get("mode") in ("headings", "items"):
+            for key, f in page_items(e, u, t).items():
+                found.setdefault(key, f)
             continue
         for url, label, alt in page_links(u, t):
             m = link_rx.search(url)
@@ -1542,7 +1580,7 @@ def scan_page(e, details_cache):
     jobs, fetched, max_new = [], 0, int(e.get("max_details", 40))
     for key, f in found.items():
         label = f["label"] or f["alt"]
-        title, loc, org = label, "", ""
+        title, loc, org = label, f.get("loc") or "", ""
         if title_rx and label and e.get("mode") != "headings":
             mm = title_rx.search(label)
             if mm:
@@ -1556,7 +1594,7 @@ def scan_page(e, details_cache):
         det = None
         need_title = not title or len(title) < 4
         want = need_title or e.get("title_from") == "page" or title_tier(title) != "drop"
-        if e.get("text", True) and e.get("mode") != "headings" and want:
+        if e.get("text", True) and f.get("own", True) and want:
             cached = f"pg:{f['url']}" in details_cache
             if cached or fetched < max_new:
                 det = page_details(f["url"], details_cache)
@@ -1573,7 +1611,7 @@ def scan_page(e, details_cache):
         rec = {"id": f"pg-{e['id']}-{sid}", "source": "Сайт компании", "company": e["name"], "title": title,
                "location": det.get("location") or loc or "", "published": det.get("published"), "url": f["url"],
                "title_tier": title_tier(title), "found_by": [f"Компании под наблюдением: {e['name']}"]}
-        text = det.get("description") or ""
+        text = det.get("description") or f.get("text") or ""
         if rec["title_tier"] != "drop" and text:
             rec["description"] = cut(text)
         if det.get("text_from") in ("none", "body"):
