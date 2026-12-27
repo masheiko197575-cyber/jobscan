@@ -1347,6 +1347,13 @@ def scan_teamtailor(e):
 # Schutz gegen automatische Abrufe wird nicht umgangen.
 
 ROBOTS = {}
+# Kleine Firmenseiten sperren manche GitHub-Server (die Adresse wechselt bei jedem Lauf): dann kommt gar keine Verbindung
+# zustande — 10 s reichen, um das zu merken (27.12.2026: mit 40 s kosteten drei gesperrte Seiten 12 Minuten) —
+# oder statt der Seite eine Warteseite des Bot-Schutzes mit HTTP 200 («Einen Moment bitte … Ihre Anfrage wird geprüft»).
+# Der Schutz wird nicht umgangen: die Seite gilt als nicht geladen (watch_failed), sonst sähe es aus wie «keine Stellen»
+PAGE_TIMEOUT = (10, 40)
+WAIT_PAGE = re.compile(r"<title[^>]*>\s*(?:Einen Moment bitte|One moment, please|Just a moment|Checking your browser|Attention Required)|"
+                       r"/\.well-known/sgcaptcha/", re.I)
 PAGE_UA = {**UA, "Accept-Language": "de-DE,de;q=0.9,en;q=0.8"}
 
 
@@ -1357,7 +1364,7 @@ def robots_ok(url):
     if base not in ROBOTS:
         rp = None
         try:
-            r = requests.get(base + "/robots.txt", headers=PAGE_UA, timeout=20)
+            r = requests.get(base + "/robots.txt", headers=PAGE_UA, timeout=(10, 20))
             if r.status_code in (401, 403):
                 rp = False
             elif r.status_code == 200 and "<html" not in r.text[:300].lower():
@@ -1383,20 +1390,24 @@ def page_get(url, quiet=False, as_json=False):
         if not quiet:
             err(f"robots.txt verbietet {url}")
         return None
-    raw = http_get(url, headers=PAGE_UA, as_json=as_json) if not quiet else _get_quiet(url, as_json)
+    raw = http_get(url, headers=PAGE_UA, as_json=as_json, timeout=PAGE_TIMEOUT) if not quiet else _get_quiet(url, as_json)
     if raw is None or as_json:
         return raw
     if isinstance(raw, bytes):
         try:
-            return raw.decode("utf-8")
+            raw = raw.decode("utf-8")
         except UnicodeDecodeError:
-            return raw.decode("cp1252", "replace")
+            raw = raw.decode("cp1252", "replace")
+    if WAIT_PAGE.search(raw[:30000]):
+        if not quiet:
+            err(f"Seite {url}: Warteseite des Bot-Schutzes statt der Stellen")
+        return None
     return raw
 
 
 def _get_quiet(url, as_json):
     try:
-        r = requests.get(url, headers=PAGE_UA, timeout=30)
+        r = requests.get(url, headers=PAGE_UA, timeout=(10, 30))
         if r.status_code != 200:
             return None
         return r.json() if as_json else r.content
@@ -3267,10 +3278,13 @@ def health(prefer, boards, minutes):
                              ("XING", (STATS.get("xing") or {}).get("search_failed") or 0, (STATS.get("xing") or {}).get("searches") or 0)):
         if total and bad >= max(3, 0.25 * total):
             alerts.append(f"{name} отказал в {bad} из {total} поисков (и при повторе) — часть вакансий сегодня не видна")
+    # Firmenlisten nicht: für sie gilt die Regel oben (erst ab dem zweiten Tag oder ab vier auf einmal)
+    lists = {urlparse(str(x.get(k) or "")).netloc for kind, v in CFG.items() if isinstance(v, list) and kind != "atom"
+             for x in v if isinstance(x, dict) for k in ("url", "feed", "api")}
     hosts = {}
     for e in ERRORS:
         m = re.match(r"(?:GET|POST) https?://([^/ ]+)", e)
-        if m:
+        if m and m.group(1) not in lists:
             hosts[m.group(1)] = hosts.get(m.group(1), 0) + 1
     if hosts:
         top = sorted(hosts.items(), key=lambda x: -x[1])

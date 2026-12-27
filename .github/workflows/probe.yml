@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        n: [1, 2, 3, 4, 5]
+        n: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v4
       - name: Daten vom data-Branch
@@ -25,4 +25,4 @@ jobs:
         with:
           python-version: '3.12'
       - run: pip install -q -r requirements.txt
-      - run: python -u probe26.py
+      - run: python -u probe27.py
