@@ -269,7 +269,8 @@
     {"id": "solar-energie-andresen", "name": "Solar-Energie Andresen", "feed": "https://solar-andresen.jobs.personio.de/xml"},
     {"id": "personal-factory", "name": "Personal Factory", "feed": "https://personalfactory.jobs.personio.de/xml"},
     {"id": "climova", "name": "CLIMOVA", "feed": "https://amperio.jobs.personio.de/xml"},
-    {"id": "kleines-kraftwerk", "name": "Kleines Kraftwerk", "feed": "https://kleineskraftwerk.jobs.personio.de/xml"}
+    {"id": "kleines-kraftwerk", "name": "Kleines Kraftwerk", "feed": "https://kleineskraftwerk.jobs.personio.de/xml"},
+    {"id": "sonachhaltig", "name": "soNachhaltig", "feed": "https://sonachhaltig.jobs.personio.de/xml"}
   ],
   "recruitee": [
     {"id": "instagrid", "name": "instagrid", "api": "https://instagrid.recruitee.com/api/offers/"},
@@ -428,10 +429,10 @@
     {"id": "voltfang", "name": "Voltfang", "url": "https://jobs.leapsome.com/voltfang-gmbh", "link": "jobs\\.leapsome\\.com/voltfang-gmbh/jobs/(?P<id>[a-z0-9-]+)/?$", "title_from": "page"},
     {"id": "r-power-deutschland", "name": "R.Power Deutschland", "url": "https://rpower.energy/en/career/", "link": "rpower\\.energy/(?:en/job|oferta)/(?P<id>[a-z0-9-]+)/?$", "title_regex": "^(?P<title>.+?)\\s+(?P<loc>Germany|Deutschland|Berlin|Hamburg|München|Munich|Frankfurt|Remote)\\b", "keep": "Germany|Deutschland|Berlin|Hamburg|München|Munich|Frankfurt|Remote"},
     {"id": "prokon", "name": "Prokon", "url": "https://stellenanzeigen.prokon.energy/de", "link": "stellenanzeigen\\.prokon\\.energy/de\\?id=(?P<id>[0-9a-f]{4,})", "pv_only": true},
-    {"id": "jandp-batterie-projekte", "name": "J&P Batterie Projekte (Return)", "url": "https://jobs.polymer.co/return", "link": "jobs\\.polymer\\.co/return/(?P<id>\\d+)$", "title_regex": "^(?P<title>.+?)\\s+(?:Part-time or )?(?:Full-time|Part-time|Internship|Contract|Temporary|Freelance)\\s+(?P<loc>.*?)(?:\\s+(?:Hybrid|Remote|On-site))?$", "keep": ",\\s*DE\\b|German|Deutschland"},
+    {"id": "jandp-batterie-projekte", "name": "J&P Batterie Projekte (Return)", "url": "https://jobs.polymer.co/return", "link": "jobs\\.polymer\\.co/return/(?P<id>\\d+)$", "title_regex": "^(?P<title>.+?)\\s+(?:Part-time or )?(?:Full-time|Part-time|Internship|Contract|Temporary|Freelance)\\s+(?P<loc>.*?)(?:\\s+(?:Hybrid|Remote|On-site))?$", "keep": ",\\s*DE\\b|German|Deutschland", "any_country": true},
     {"id": "dj-solar-energie", "name": "DJ Solar Energie", "url": "https://dj-solarenergie.de/karriere", "mode": "items", "item": "<h4 class=\"et_pb_module_header\"[^>]*>(?P<title>[^<]+)</h4>", "section": "Kontaktieren Sie uns"},
     {"id": "elements-green-deutschland", "name": "Elements Green Deutschland", "url": "https://elements-re.de/karriere/", "mode": "items", "item": "<div class=\"e-n-accordion-item-title-text\">(?P<title>[^<]+)</div>", "section": "Initiativbewerbung"},
-    {"id": "epax-solar", "name": "Epax Solar", "url": "https://www.epax-solar.de/de/info/karriere.html", "mode": "items", "item": "<a class=\"epx-job-btn[^\"]*\" href=\"(?P<url>[^\"]*?(?P<id>[a-z0-9-]+)\\.html)\"[^>]*>(?P<title>[^<]+)</a>", "drop": "^Wildcard"},
+    {"id": "epax-solar", "name": "Epax Solar", "url": "https://www.epax-solar.de/de/info/karriere.html", "mode": "items", "item": "<a class=\"epx-job-btn[^\"]*\" href=\"(?P<url>[^\"]*?(?P<id>[a-z0-9-]+)\\.html)\"[^>]*>(?P<title>[^<]+)</a>", "drop": "^Wildcard", "text": false},
     {"id": "faber-solartechnik", "name": "Faber Solartechnik", "url": "https://faber-solartechnik.de/jobs/", "link": "faber-solartechnik\\.de/job/(?P<id>[^/?#]+)/?$"},
     {"id": "frankfurt-energy-holding", "name": "Frankfurt Energy Holding", "url": "https://www.frankfurt-energy.de/karriere", "mode": "items", "item": "<div class=\"accordion-item[^\"]*\"><div class=\"title-block\"><h4 class=\"title\">(?P<title>[^<]+)</h4>", "section": "Du hast bei den offenen Stellen|Wir freuen uns</span>"},
     {"id": "galicium-solar", "name": "Galicium Solar", "url": "https://galicium.de/stellenangebote-bei-galicium-solar/", "mode": "headings", "section": "Kurzbewerbung", "drop": "Berufserfahrung|Abschluss"},

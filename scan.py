@@ -1464,12 +1464,15 @@ def page_details(url, details_cache, pv_only=False):
     if not t:
         return None
     det = xing_details(t) or {}
-    if not det.get("description"):
+    short = det.get("description") or ""
+    if len(short) < MIN_FULL:  # kein JSON-LD oder nur ein Anreißer darin (Lumix, Faber): den Text der Seite dazu
         m = re.search(r"<main\b[^>]*>(.*?)</main>", t, re.S | re.I) or re.search(r"<article\b[^>]*>(.*?)</article>", t, re.S | re.I)
         b = None if m else re.search(r"<body\b[^>]*>(.*)</body>", t, re.S | re.I)
         body = m.group(1) if m else (b.group(1) if b else "")
-        det["description"] = strip_html(PAGE_JUNK.sub(" ", body))
-        det["text_from"] = "main" if m else ("body" if b else "none")
+        text = strip_html(PAGE_JUNK.sub(" ", body))
+        if not short or len(text) > len(short):
+            det["description"] = text if short[:80] in text else f"{short}\n{text}"
+            det["text_from"] = "main" if m else ("body" if b else "none")
     if not det.get("title"):
         h1 = re.search(r"<h1\b[^>]*>(.*?)</h1>", t, re.S | re.I)
         ttl = re.search(r"<title[^>]*>(.*?)</title>", t, re.S | re.I)
@@ -2574,6 +2577,19 @@ def xing_cards(page):
     return out
 
 
+def iso_day(s):
+    """Datum aus dem JSON-LD: «2026-12-10T…» → 2026-12-10, «Apr 25, 2024» (Lumix) → 2024-04-25, sonst None."""
+    s = str(s or "").strip()
+    if re.match(r"\d{4}-\d\d-\d\d", s):
+        return s[:10]
+    for f in ("%b %d, %Y", "%B %d, %Y", "%d.%m.%Y"):
+        try:
+            return dt.datetime.strptime(s, f).date().isoformat()
+        except ValueError:
+            pass
+    return None
+
+
 def xing_details(page):
     """Felder aus dem JSON-LD JobPosting der Stellenseite; None, wenn keins da ist."""
     for block in re.findall(r'<script[^>]*type="application/ld\+json"[^>]*>(.*?)</script>', page or "", re.S):
@@ -2591,15 +2607,17 @@ def xing_details(page):
         places, countries = [], set()
         for loc in locs:
             a = (loc or {}).get("address") or {}
-            if a.get("addressCountry"):
-                countries.add(str(a["addressCountry"]).upper())
+            land = a.get("addressCountry")
+            land = land.get("name") if isinstance(land, dict) else land  # {"@type": "Country", "name": "Deutschland"} (Faber)
+            if land:
+                countries.add(str(land).upper())
             place = ", ".join(x for x in (a.get("addressLocality"), a.get("addressRegion")) if x)
             if place:
                 places.append(place)
         desc = strip_html(html.unescape(d.get("description") or ""))
         desc = re.sub(r"^\s*null\s*", "", desc)
         return {"title": d.get("title"), "company": org.get("name"), "location": "; ".join(places),
-                "countries": sorted(countries), "published": (d.get("datePosted") or "")[:10] or None,
+                "countries": sorted(countries), "published": iso_day(d.get("datePosted")),
                 "description": desc, "cached_at": TODAY}
     return None
 

@@ -21,7 +21,7 @@ jobs:
         with:
           python-version: '3.12'
       - run: pip install -q -r requirements.txt
-      - run: python -u probe23.py
+      - run: python -u probe24.py
       - name: Ergebnis in Branch probe-out
         if: always()
         run: |
