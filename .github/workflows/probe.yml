@@ -11,10 +11,6 @@ jobs:
   probe:
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        n: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v4
       - name: Daten vom data-Branch
@@ -26,3 +22,13 @@ jobs:
           python-version: '3.12'
       - run: pip install -q -r requirements.txt
       - run: python -u probe27.py
+      - name: Ergebnis in Branch probe-out
+        if: always()
+        run: |
+          git config user.name "jobscan-bot"
+          git config user.email "jobscan-bot@users.noreply.github.com"
+          git checkout -q --orphan probe-new
+          git reset -q
+          git add -f data/probe
+          git commit -q -m "probe $(date -u +%FT%H:%MZ)" || echo "nichts"
+          git push -f origin HEAD:probe-out
