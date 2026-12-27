@@ -1,0 +1,202 @@
+[
+ {
+  "id": "timeless-planet",
+  "n": 0,
+  "status": 200,
+  "final": "https://timeless-planet.com/job/",
+  "size": 168121,
+  "stellen": [
+   "Projektmanager (m/w/d)",
+   "Werkstudierende (m/w/d) - Business Development & Projektmanagement",
+   "Service- und Inbetriebnahmetechniker (m/w/d)"
+  ],
+  "file": "timeless-planet-0.gz",
+  "hdr": {
+   "Date": "Sun, 27 Dec 2026 15:26:16 GMT",
+   "Server": "Apache",
+   "X-Powered-By": "PHP/8.4.29",
+   "Vary": "Accept-Encoding",
+   "Content-Type": "text/html; charset=UTF-8"
+  }
+ },
+ {
+  "id": "r-power-deutschland",
+  "n": 0,
+  "status": 200,
+  "final": "https://rpower.energy/en/career/",
+  "size": 130816,
+  "stellen": [
+   "Construction Project Manager"
+  ],
+  "file": "r-power-deutschland-0.gz",
+  "hdr": {
+   "Date": "Sun, 27 Dec 2026 15:26:23 GMT",
+   "Content-Type": "text/html; charset=UTF-8",
+   "last-modified": "Sun, 27 Dec 2026 13:48:13 GMT",
+   "Cache-Control": "public, max-age=0",
+   "vary": "Accept-Encoding,User-Agent,Accept-Encoding",
+   "Server": "cloudflare",
+   "cf-cache-status": "DYNAMIC"
+  }
+ },
+ {
+  "id": "timeless-planet",
+  "n": 1,
+  "status": 200,
+  "final": "https://timeless-planet.com/job/",
+  "size": 168121,
+  "stellen": [
+   "Projektmanager (m/w/d)",
+   "Werkstudierende (m/w/d) - Business Development & Projektmanagement",
+   "Service- und Inbetriebnahmetechniker (m/w/d)"
+  ],
+  "file": "timeless-planet-1.gz",
+  "hdr": {
+   "Date": "Sun, 27 Dec 2026 15:26:50 GMT",
+   "Server": "Apache",
+   "X-Powered-By": "PHP/8.4.29",
+   "Vary": "Accept-Encoding",
+   "Content-Type": "text/html; charset=UTF-8"
+  }
+ },
+ {
+  "id": "r-power-deutschland",
+  "n": 1,
+  "status": 200,
+  "final": "https://rpower.energy/en/career/",
+  "size": 130816,
+  "stellen": [
+   "Construction Project Manager"
+  ],
+  "file": "r-power-deutschland-1.gz",
+  "hdr": {
+   "Date": "Sun, 27 Dec 2026 15:26:52 GMT",
+   "Content-Type": "text/html; charset=UTF-8",
+   "last-modified": "Sun, 27 Dec 2026 13:48:13 GMT",
+   "Cache-Control": "public, max-age=0",
+   "vary": "Accept-Encoding,User-Agent,Accept-Encoding",
+   "Server": "cloudflare",
+   "cf-cache-status": "DYNAMIC"
+  }
+ },
+ {
+  "id": "timeless-planet",
+  "n": 2,
+  "status": 200,
+  "final": "https://timeless-planet.com/job/",
+  "size": 168121,
+  "stellen": [
+   "Projektmanager (m/w/d)",
+   "Werkstudierende (m/w/d) - Business Development & Projektmanagement",
+   "Service- und Inbetriebnahmetechniker (m/w/d)"
+  ],
+  "file": "timeless-planet-2.gz",
+  "hdr": {
+   "Date": "Sun, 27 Dec 2026 15:27:19 GMT",
+   "Server": "Apache",
+   "X-Powered-By": "PHP/8.4.29",
+   "Vary": "Accept-Encoding",
+   "Content-Type": "text/html; charset=UTF-8"
+  }
+ },
+ {
+  "id": "r-power-deutschland",
+  "n": 2,
+  "status": 200,
+  "final": "https://rpower.energy/en/career/",
+  "size": 130816,
+  "stellen": [
+   "Construction Project Manager"
+  ],
+  "file": "r-power-deutschland-2.gz",
+  "hdr": {
+   "Date": "Sun, 27 Dec 2026 15:27:22 GMT",
+   "Content-Type": "text/html; charset=UTF-8",
+   "last-modified": "Sun, 27 Dec 2026 13:48:13 GMT",
+   "Cache-Control": "public, max-age=0",
+   "vary": "Accept-Encoding,User-Agent,Accept-Encoding",
+   "Server": "cloudflare",
+   "cf-cache-status": "DYNAMIC"
+  }
+ },
+ {
+  "id": "timeless-planet",
+  "n": 3,
+  "status": 200,
+  "final": "https://timeless-planet.com/job/",
+  "size": 168121,
+  "stellen": [
+   "Projektmanager (m/w/d)",
+   "Werkstudierende (m/w/d) - Business Development & Projektmanagement",
+   "Service- und Inbetriebnahmetechniker (m/w/d)"
+  ],
+  "file": "timeless-planet-3.gz",
+  "hdr": {
+   "Date": "Sun, 27 Dec 2026 15:27:49 GMT",
+   "Server": "Apache",
+   "X-Powered-By": "PHP/8.4.29",
+   "Vary": "Accept-Encoding",
+   "Content-Type": "text/html; charset=UTF-8"
+  }
+ },
+ {
+  "id": "r-power-deutschland",
+  "n": 3,
+  "status": 200,
+  "final": "https://rpower.energy/en/career/",
+  "size": 130816,
+  "stellen": [
+   "Construction Project Manager"
+  ],
+  "file": "r-power-deutschland-3.gz",
+  "hdr": {
+   "Date": "Sun, 27 Dec 2026 15:27:51 GMT",
+   "Content-Type": "text/html; charset=UTF-8",
+   "last-modified": "Sun, 27 Dec 2026 13:48:13 GMT",
+   "Cache-Control": "public, max-age=0",
+   "vary": "Accept-Encoding,User-Agent,Accept-Encoding",
+   "Server": "cloudflare",
+   "cf-cache-status": "DYNAMIC"
+  }
+ },
+ {
+  "id": "timeless-planet",
+  "n": 4,
+  "status": 200,
+  "final": "https://timeless-planet.com/job/",
+  "size": 168121,
+  "stellen": [
+   "Projektmanager (m/w/d)",
+   "Werkstudierende (m/w/d) - Business Development & Projektmanagement",
+   "Service- und Inbetriebnahmetechniker (m/w/d)"
+  ],
+  "file": "timeless-planet-4.gz",
+  "hdr": {
+   "Date": "Sun, 27 Dec 2026 15:28:18 GMT",
+   "Server": "Apache",
+   "X-Powered-By": "PHP/8.4.29",
+   "Vary": "Accept-Encoding",
+   "Content-Type": "text/html; charset=UTF-8"
+  }
+ },
+ {
+  "id": "r-power-deutschland",
+  "n": 4,
+  "status": 200,
+  "final": "https://rpower.energy/en/career/",
+  "size": 130816,
+  "stellen": [
+   "Construction Project Manager"
+  ],
+  "file": "r-power-deutschland-4.gz",
+  "hdr": {
+   "Date": "Sun, 27 Dec 2026 15:28:21 GMT",
+   "Content-Type": "text/html; charset=UTF-8",
+   "last-modified": "Sun, 27 Dec 2026 13:48:13 GMT",
+   "Cache-Control": "public, max-age=0",
+   "vary": "Accept-Encoding,User-Agent,Accept-Encoding",
+   "Server": "cloudflare",
+   "cf-cache-status": "DYNAMIC"
+  }
+ }
+]
